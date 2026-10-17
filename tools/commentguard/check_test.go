@@ -44,6 +44,16 @@ var f = func() {
 			wantLines: []int{4},
 		},
 		{
+			name: "AAA markers outside a test helper package",
+			src: `package p
+
+func f() {
+	// Arrange
+}
+`,
+			wantLines: []int{4},
+		},
+		{
 			name: "TODO without task reference",
 			src: `package p
 
@@ -108,6 +118,17 @@ func g() error { return nil }
 
 func f() {
 	// TODO(R2.3): support iceberg orders
+}
+`,
+		},
+		{
+			name: "AAA markers in a test helper package",
+			src: `package exectest
+
+func check() {
+	// Arrange
+	// Act
+	// Assert
 }
 `,
 		},

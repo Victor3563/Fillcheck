@@ -16,6 +16,8 @@ var allowedPrefixes = []string{"//nolint:", "//go:", "//lint:"}
 
 var todoWithTask = regexp.MustCompile(`^// TODO\(R\d+(\.\d+)*\): \S`)
 
+var aaaMarkers = []string{"// Arrange", "// Act", "// Assert"}
+
 type Finding struct {
 	File string
 	Line int
@@ -41,10 +43,11 @@ func Check(filename string, src []byte) ([]Finding, error) {
 	}
 
 	bodies := functionBodies(file)
+	allowed := allowedCommentsIn(file.Name.Name)
 	var findings []Finding
 	for _, group := range file.Comments {
 		for _, c := range group.List {
-			if isAllowed(c.Text) || !insideAny(c.Pos(), bodies) {
+			if allowed(c.Text) || !insideAny(c.Pos(), bodies) {
 				continue
 			}
 			findings = append(findings, Finding{
@@ -78,6 +81,16 @@ func insideAny(pos token.Pos, bodies []*ast.BlockStmt) bool {
 	return slices.ContainsFunc(bodies, func(b *ast.BlockStmt) bool {
 		return b.Lbrace < pos && pos < b.Rbrace
 	})
+}
+
+func allowedCommentsIn(pkg string) func(string) bool {
+	var markers []string
+	if strings.HasSuffix(pkg, "test") {
+		markers = aaaMarkers
+	}
+	return func(text string) bool {
+		return slices.Contains(markers, text) || isAllowed(text)
+	}
 }
 
 func isAllowed(text string) bool {
