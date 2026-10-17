@@ -17,7 +17,8 @@ description: Decide where new Fillcheck code belongs, which package may import w
 6. Это порядок вызовов компонентов в прогоне? → `internal/engine`.
 7. Это представление результата? → `internal/report`.
 8. Это файл на диске после прогона? → `internal/runstore`.
-9. Это разбор флагов или сборка объектов? → `cmd/fillcheck`.
+9. Это сценарий команды целиком (загрузить, прогнать, сохранить, повторить)? → `internal/app`.
+10. Это разбор флагов или печать? → `cmd/fillcheck`.
 
 Если код не подходит ни под один пункт — это сигнал остановиться: вероятно, нужно новое понятие и ADR.
 
@@ -45,17 +46,16 @@ description: Decide where new Fillcheck code belongs, which package may import w
 
 ## Слои и тестируемость
 
-Чем ниже пакет, тем он чище и тем полнее покрыт юнит-тестами. `engine` тестируется интеграционно на маленьких синтетических историях. `cmd` — смоук-тестом через `testscript`-подобный сценарий или `exec.Command` на собранном бинаре в `test/e2e`.
+Чем ниже пакет, тем он чище и тем полнее покрыт юнит-тестами. `engine` тестируется интеграционно на маленьких синтетических историях. `cmd` и `app` — сквозными сценариями TC-xx в `cmd/fillcheck/workflow_test.go` через функцию `run`, которую вызывает `main`.
 
 ## Схема каталогов
 
 ```
-cmd/fillcheck/          main.go, команды run и replay
+cmd/fillcheck/          main.go, команды run, replay, synth; сквозные тесты
 internal/<pkg>/         код пакета, doc.go, *_test.go, testdata/
 internal/<pkg>/<pkg>test/  фейки и билдеры для чужих тестов
 docs/                   ARCHITECTURE, ROADMAP, adr/, requirements/
 examples/strategies/    примеры пользовательских стратегий
 testdata/lobster/       маленькие выборки реальных данных (<1 МБ)
 tools/                  инструменты разработки, не входят в продукт
-test/e2e/               сквозные сценарии TC-xx
 ```

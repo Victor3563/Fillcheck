@@ -5,13 +5,17 @@
 ## Поток данных
 
 ```
-LOBSTER files ──► lobster (parse) ──► replay (ordered events, no lookahead)
-                                          │
-                                          ▼
-                      ┌──────────── engine (one run = one model) ────────────┐
-                      │  event ──► book.Apply ──► strategy.OnEvent ──► orders │
-                      │  orders ──► exec.Model ──► fills ──► portfolio       │
-                      └───────────────────────────────────────────────────────┘
+config.yaml ──► config ──► app ◄── strategy registry (examples/strategies)
+                             │
+LOBSTER files ──► lobster ───┤   (or synth ──► lobster files)
+                             ▼
+             ┌──────────────── engine (one run = one model) ─────────────────┐
+             │ for event i:                                                   │
+             │   orders queued on i-1 ──► exec.Model.Activate (book after i-1) │
+             │   event i ──► book.Apply ──► book.Reconcile(snapshot i)         │
+             │   exec.Model.OnEvent(i) ──► fills ──► portfolio ──► mark mid    │
+             │   strategy.OnFill / OnEvent(view after i) ──► OrderSink queue   │
+             └────────────────────────────────────────────────────────────────┘
                                           │  × 5 models, independent runs
                                           ▼
                               report (metrics, deviation vs L3)
@@ -28,16 +32,18 @@ LOBSTER files ──► lobster (parse) ──► replay (ordered events, no loo
 | --- | --- | --- |
 | `internal/market` | Доменные типы: `Event`, `Order`, `Fill`, `Side`, `Price`, `Qty`, `Timestamp`. Без логики ввода-вывода. | только stdlib |
 | `internal/lobster` | Чтение файлов LOBSTER (message + orderbook) в `market.Event`. Валидация формата. | `market` |
-| `internal/book` | Состояние стакана: L2-уровни и L3-очереди заявок по ID. Применяет события. | `market` |
-| `internal/replay` | Упорядоченный поток событий, курсор времени. Единственное место, решающее, что «уже произошло». | `market` |
+| `internal/book` | Состояние стакана: L2-уровни и L3-очереди заявок по ID, анонимный объём до начала данных, сверка со снимками (ADR-0010). | `market` |
 | `internal/strategy` | Интерфейс стратегии, `MarketView` (только прошлое и настоящее), реестр стратегий. | `market`, `book` (через интерфейс представления) |
 | `internal/exec` | Интерфейс `Model` и пять реализаций в подпакетах. | `market`, `book` |
 | `internal/portfolio` | Позиция, денежный баланс, PnL, кривая капитала, просадка, число сделок. | `market` |
-| `internal/engine` | Цикл одного прогона: склеивает replay, book, strategy, exec, portfolio. | всё выше |
+| `internal/engine` | Цикл одного прогона: склеивает book, strategy, exec, portfolio. Единственное место, решающее, что «уже произошло». Каталог пяти моделей (`StandardModels`). | всё выше |
 | `internal/report` | Сводка пяти прогонов, отклонения от L3, вывод в JSON/Markdown. | `market`, `portfolio` |
-| `internal/runstore` | Манифест прогона, хеши входов, сохранение и загрузка результатов. | `report`, `config` |
-| `internal/config` | Схема конфигурации теста, строгая валидация. | `market` |
-| `cmd/fillcheck` | CLI: разбор флагов, сборка зависимостей, вызов `engine`. Никакой бизнес-логики. | всё |
+| `internal/runstore` | Манифест теста, хеши входов, сохранение и загрузка результатов. | `config` |
+| `internal/config` | Схема конфигурации теста, строгая валидация, разбор времени и денег. | `market` |
+| `internal/synth` | Генератор синтетического дня в формате LOBSTER (ADR-0011). | `market`, `book`, `lobster` |
+| `internal/app` | Сценарии команд: запуск теста с сохранением и повтор сохранённого (ADR-0012). | всё выше |
+| `examples/strategies` | Примеры стратегий и их регистрация. | `market`, `strategy` |
+| `cmd/fillcheck` | CLI: разбор флагов, вызов `app`, печать. Никакой бизнес-логики. | всё |
 | `tools/commentguard` | Инструмент разработки: проверка лишних комментариев. В продукт не входит. | stdlib |
 
 ### Правило зависимостей
@@ -46,7 +52,7 @@ LOBSTER files ──► lobster (parse) ──► replay (ordered events, no loo
 
 ## Ключевые инварианты
 
-1. **Нет данных из будущего (NFR-04).** Стратегия видит только `MarketView`, построенный по событиям с индексом `≤ i`. Заявка, созданная в ответ на событие `i`, становится активной начиная с события `i+1` (ADR-0004).
+1. **Нет данных из будущего (NFR-04).** Стратегия видит только `MarketView`, построенный по событиям с индексом `≤ i`; события до начала периода только строят стакан. Заявка, созданная в ответ на событие `i`, становится активной начиная с события `i+1` (ADR-0004).
 2. **Детерминизм (NFR-02).** В движке нет `time.Now`, глобального `rand`, итерации по `map` в местах, влияющих на порядок, и чисел с плавающей точкой в деньгах (ADR-0002, ADR-0005).
 3. **Сопоставимость (NFR-01).** Все пять прогонов получают одинаковые историю, стратегию и общие настройки; различаются только модель и её параметры. Это гарантирует `engine.RunAll`, а не вызывающий код.
 4. **Наши заявки не влияют на рынок.** Исторический стакан не меняется от наших сделок — это граница MVP (PRD, раздел 7).
@@ -54,9 +60,9 @@ LOBSTER files ──► lobster (parse) ──► replay (ordered events, no loo
 
 ## Расширение
 
-- **Новая модель исполнения:** подпакет в `internal/exec/<name>`, реализует `exec.Model`, регистрируется в `exec/registry.go`, получает контрактные тесты из `exec/exectest`.
+- **Новая модель исполнения:** подпакет в `internal/exec/<name>`, реализует `exec.Model`, добавляется в `engine.StandardModels`, получает контрактные тесты из `exec/exectest`.
 - **Новый формат данных:** пакет рядом с `lobster`, отдаёт `[]market.Event` или итератор событий; движок не меняется.
-- **Новая стратегия:** реализует `strategy.Strategy`, регистрируется по имени (ADR-0003).
+- **Новая стратегия:** реализует `strategy.Strategy`, регистрируется по имени в `examples/strategies/register.go` или в своём пакете, который подключает `cmd/fillcheck` (ADR-0003).
 
 ## Открытые вопросы
 
