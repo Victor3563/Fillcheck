@@ -14,9 +14,13 @@ import (
 
 const cancellationCheckInterval = 1 << 14
 
+// ErrStrategyPanic reports a panic in user code; the test fails instead of the whole program.
+var ErrStrategyPanic = errors.New("strategy panicked")
+
 // Result is the outcome of one run. Corrections counts book levels reconciled with snapshots.
 type Result struct {
 	Model       string
+	Title       string
 	Metrics     portfolio.Metrics
 	Orders      int
 	Corrections int
@@ -65,8 +69,15 @@ func Run(ctx context.Context, in Input, model exec.Model, algo strategy.Strategy
 	return Result{Metrics: metrics, Orders: r.sink.placed, Corrections: r.corrections}, nil
 }
 
-func (r *runner) replay(ctx context.Context) error {
+func (r *runner) replay(ctx context.Context) (err error) {
+	seq := 0
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("%w at event %d: %v", ErrStrategyPanic, seq, p)
+		}
+	}()
 	for i, ev := range r.in.Events {
+		seq = ev.Seq
 		if ev.Time > r.in.Window.End {
 			return nil
 		}

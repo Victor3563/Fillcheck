@@ -2,6 +2,8 @@ package engine_test
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -209,6 +211,25 @@ func TestRun_NoLookahead_NFR04(t *testing.T) {
 	}
 	if cmp.Equal(original.Observations, altered.Observations) {
 		t.Error("observations after the cut are identical; the alteration proves nothing")
+	}
+}
+
+type panicking struct{ strategytest.Recorder }
+
+func (p *panicking) OnEvent(strategy.MarketView, market.Event, strategy.OrderSink) {
+	panic("division by zero")
+}
+
+func TestRun_StrategyPanic_BecomesError(t *testing.T) {
+	// Arrange
+	in := tinyHistory()
+
+	// Act
+	_, err := engine.Run(context.Background(), in, eventprice.New(), &panicking{})
+
+	// Assert
+	if !errors.Is(err, engine.ErrStrategyPanic) || !strings.Contains(err.Error(), "event 0") {
+		t.Errorf("Run() error = %v, want ErrStrategyPanic at event 0", err)
 	}
 }
 

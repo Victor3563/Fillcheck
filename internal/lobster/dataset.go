@@ -37,7 +37,19 @@ func Load(messagePath, orderbookPath string) (Dataset, error) {
 	if len(events) == 0 {
 		return Dataset{}, fmt.Errorf("%w: %s has no events", ErrFormat, messagePath)
 	}
+	if err := checkChronological(events); err != nil {
+		return Dataset{}, fmt.Errorf("%s: %w", messagePath, err)
+	}
 	return Dataset{Events: events, Snapshots: snapshots, Levels: levels}, nil
+}
+
+func checkChronological(events []market.Event) error {
+	for i := 1; i < len(events); i++ {
+		if events[i].Time < events[i-1].Time {
+			return fmt.Errorf("%w: line %d is earlier than the line before it", ErrFormat, i+1)
+		}
+	}
+	return nil
 }
 
 func readFile[T any](path string, parse func(io.Reader) (T, error)) (T, error) {

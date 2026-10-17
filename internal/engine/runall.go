@@ -10,9 +10,11 @@ import (
 	"github.com/Victor3563/Fillcheck/internal/strategy"
 )
 
-// ModelSpec names a model, records its own parameters and builds a fresh instance per run.
+// ModelSpec names a model for configs and reports, records its own parameters and builds a fresh
+// instance per run.
 type ModelSpec struct {
 	Name   string
+	Title  string
 	Params map[string]int64
 	New    func() (exec.Model, error)
 }
@@ -62,6 +64,6 @@ func runModel(ctx context.Context, in Input, spec ModelSpec, newStrategy Strateg
 	if err != nil {
 		return Result{}, fmt.Errorf("model %s: %w", spec.Name, err)
 	}
-	result.Model = spec.Name
+	result.Model, result.Title = spec.Name, spec.Title
 	return result, nil
 }

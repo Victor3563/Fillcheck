@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -49,6 +50,23 @@ func TestLoad_RowCountMismatch_ReturnsError(t *testing.T) {
 	// Assert
 	if !errors.Is(err, lobster.ErrFormat) {
 		t.Errorf("Load() error = %v, want ErrFormat", err)
+	}
+}
+
+func TestLoad_EventsOutOfOrder_ReturnsError(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	msg := filepath.Join(dir, "m.csv")
+	ob := filepath.Join(dir, "o.csv")
+	writeFile(t, msg, "34200.2,1,1,10,1000000,1\n34200.1,1,2,10,1000000,1\n")
+	writeFile(t, ob, "1000100,300,1000000,10\n1000100,300,1000000,20\n")
+
+	// Act
+	_, err := lobster.Load(msg, ob)
+
+	// Assert
+	if !errors.Is(err, lobster.ErrFormat) || !strings.Contains(err.Error(), "line 2") {
+		t.Errorf("Load() error = %v, want ErrFormat naming line 2", err)
 	}
 }
 
