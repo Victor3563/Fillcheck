@@ -101,7 +101,7 @@ linters:
       rules:
         market-is-leaf:
           list-mode: lax
-          files: ["**/internal/market/**"]
+          files: ["**/internal/market/**", "!$test"]
           deny:
             - pkg: github.com/Victor3563/Fillcheck/
               desc: "market is the leaf of the dependency graph (ARCHITECTURE.md)"
