@@ -79,6 +79,7 @@ func RunContract(t *testing.T, c Contract) {
 	t.Run("cancelled order never fills", cancelled(c))
 	t.Run("market order expires after activation event", marketExpires(c))
 	t.Run("aggressive limit fills within limit", aggressive(c))
+	t.Run("own orders do not share liquidity", independentOrders(c))
 	t.Run("fill carries event time and sequence", fillStamp(c))
 	t.Run("does not change the book", bookUntouched(c))
 }
@@ -216,6 +217,28 @@ func aggressive(c Contract) func(*testing.T) {
 			if !c.PriceMayBeWorse && f.Price > limit {
 				t.Errorf("fill %+v above limit %d", f, limit)
 			}
+		}
+	}
+}
+
+func independentOrders(c Contract) func(*testing.T) {
+	return func(t *testing.T) {
+		// Arrange
+		m := c.New()
+		b := Book()
+		MustActivate(t, m, LimitBuy(1, Ask, 400), b)
+		MustActivate(t, m, LimitBuy(2, Ask, 400), b)
+
+		// Act
+		fills := m.OnEvent(Quiet(0), b)
+
+		// Assert
+		filled := map[market.OrderID]market.Qty{}
+		for _, f := range fills {
+			filled[f.OrderID] += f.Qty
+		}
+		if filled[1] != 400 || filled[2] != 400 {
+			t.Errorf("filled %v, want 400 for each order", filled)
 		}
 	}
 }

@@ -69,15 +69,8 @@ func Run(ctx context.Context, in Input, model exec.Model, algo strategy.Strategy
 	return Result{Metrics: metrics, Orders: r.sink.placed, Corrections: r.corrections}, nil
 }
 
-func (r *runner) replay(ctx context.Context) (err error) {
-	seq := 0
-	defer func() {
-		if p := recover(); p != nil {
-			err = fmt.Errorf("%w at event %d: %v", ErrStrategyPanic, seq, p)
-		}
-	}()
+func (r *runner) replay(ctx context.Context) error {
 	for i, ev := range r.in.Events {
-		seq = ev.Seq
 		if ev.Time > r.in.Window.End {
 			return nil
 		}
@@ -139,12 +132,26 @@ func (r *runner) trade(ev market.Event) error {
 			return err
 		}
 	}
-	if mid, ok := book.Mid(r.book); ok {
-		if err := r.portfolio.Mark(mid); err != nil {
-			return err
-		}
+	if err := r.revalue(); err != nil {
+		return err
 	}
 	r.view.now = ev.Time
+	return r.callStrategy(ev, fills)
+}
+
+func (r *runner) revalue() error {
+	if mid, ok := book.Mid(r.book); ok {
+		return r.portfolio.Mark(mid)
+	}
+	return r.portfolio.Revalue()
+}
+
+func (r *runner) callStrategy(ev market.Event, fills []market.Fill) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("%w at event %d: %v", ErrStrategyPanic, ev.Seq, p)
+		}
+	}()
 	for _, f := range fills {
 		r.strategy.OnFill(f, &r.sink)
 	}

@@ -67,7 +67,11 @@ func readFile[T any](path string, parse func(io.Reader) (T, error)) (T, error) {
 }
 
 // InitialDepth reconstructs the book before the first event from the snapshot taken after it.
+// Without snapshots the book starts empty.
 func (d Dataset) InitialDepth() market.Depth {
+	if len(d.Events) == 0 || len(d.Snapshots) == 0 {
+		return market.Depth{}
+	}
 	return undo(d.Snapshots[0], d.Events[0])
 }
 

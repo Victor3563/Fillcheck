@@ -3,6 +3,8 @@ package l3queue_test
 import (
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/Victor3563/Fillcheck/internal/book"
 	"github.com/Victor3563/Fillcheck/internal/exec"
 	"github.com/Victor3563/Fillcheck/internal/exec/exectest"
@@ -121,19 +123,71 @@ func TestL3Queue_CancellationsAheadLetLaterExecutionsReachUs(t *testing.T) {
 	}
 }
 
-func TestL3Queue_AnonymousVolumeAheadIsConsumedByUnknownOrders(t *testing.T) {
+func TestL3Queue_ExecutionsOfUnknownOrdersAheadNeverFillUs(t *testing.T) {
 	// Arrange
 	m := l3queue.New()
 	b := exectest.Book()
 	exectest.MustActivate(t, m, exectest.LimitBuy(100, exectest.Bid, 100), b)
 	m.OnEvent(exectest.Msg{Type: market.Deletion, ID: 5, Side: market.Buy, Price: exectest.Bid, Qty: 300}.At(1), b)
-	m.OnEvent(exectest.Msg{Type: market.Submission, ID: later, Side: market.Buy, Price: exectest.Bid, Qty: 50}.At(2), b)
 
 	// Act
-	fills := m.OnEvent(exectest.SellHitsBid(3, later, exectest.Bid, 50), b)
+	fills := m.OnEvent(exectest.SellHitsBid(2, 6, exectest.Bid, 500), b)
 
 	// Assert
+	if len(fills) != 0 {
+		t.Errorf("fills = %+v, want none", fills)
+	}
+}
+
+func TestL3Queue_DeletedOrderBehindNoLongerFillsUs(t *testing.T) {
+	// Arrange
+	m := l3queue.New()
+	b := bookWithTwoBids(t)
+	exectest.MustActivate(t, m, exectest.LimitBuy(100, exectest.Bid, 100), b)
+	m.OnEvent(exectest.Msg{Type: market.Submission, ID: later, Side: market.Buy, Price: exectest.Bid, Qty: 80}.At(1), b)
+	m.OnEvent(exectest.Msg{Type: market.Deletion, ID: later, Side: market.Buy, Price: exectest.Bid, Qty: 80}.At(2), b)
+
+	// Act
+	fills := m.OnEvent(exectest.SellHitsBid(3, later, exectest.Bid, 80), b)
+
+	// Assert
+	if len(fills) != 0 {
+		t.Errorf("fills = %+v, want none", fills)
+	}
+}
+
+func TestL3Queue_NewSellThroughOurBidFillsUs(t *testing.T) {
+	// Arrange
+	m := l3queue.New()
+	b := bookWithTwoBids(t)
+	exectest.MustActivate(t, m, exectest.LimitBuy(100, exectest.Bid, 100), b)
+
+	// Act
+	fills := m.OnEvent(exectest.Msg{Type: market.Submission, ID: 60, Side: market.Sell, Price: exectest.Below, Qty: 70}.At(1), b)
+
+	// Assert
+	want := []market.Fill{{OrderID: 100, Side: market.Buy, Price: exectest.Bid, Qty: 70, Time: 1, Seq: 1}}
+	if diff := cmp.Diff(want, fills); diff != "" {
+		t.Errorf("fills mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestL3Queue_AggressiveRemainderRestsAndWaitsForOrdersBehind(t *testing.T) {
+	// Arrange
+	m := l3queue.New()
+	b := exectest.Book()
+	exectest.MustActivate(t, m, exectest.LimitBuy(100, exectest.Ask, 600), b)
+	taken := exectest.TotalQty(m.OnEvent(exectest.Quiet(0), b))
+	m.OnEvent(exectest.Msg{Type: market.Submission, ID: later, Side: market.Buy, Price: exectest.Ask, Qty: 50}.At(1), b)
+
+	// Act
+	fills := m.OnEvent(exectest.Msg{Type: market.Execution, ID: later, Side: market.Buy, Price: exectest.Ask, Qty: 50}.At(2), b)
+
+	// Assert
+	if taken != 500 {
+		t.Errorf("aggressive part filled %d, want the visible 500", taken)
+	}
 	if got := exectest.TotalQty(fills); got != 50 {
-		t.Errorf("filled %d, want 50", got)
+		t.Errorf("passive remainder filled %d, want 50", got)
 	}
 }

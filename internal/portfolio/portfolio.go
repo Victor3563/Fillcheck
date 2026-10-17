@@ -34,7 +34,8 @@ func New(feePerShare market.Money) *Portfolio {
 	return &Portfolio{feePerShare: feePerShare}
 }
 
-// Apply books a fill. Until the first mark, the position is valued at the fill price.
+// Apply books a fill without revaluing: equity is measured once per event by Mark or Revalue
+// (ADR-0007). Until the first mark, the position is valued at the fill price.
 func (p *Portfolio) Apply(f market.Fill) error {
 	notional, err := market.Notional(f.Price, f.Qty)
 	if err != nil {
@@ -53,22 +54,25 @@ func (p *Portfolio) Apply(f market.Fill) error {
 	if p.cash, err = market.AddMoney(p.cash, notional-fee); err != nil {
 		return fmt.Errorf("cash on event %d: %w", f.Seq, err)
 	}
+	if p.fees, err = market.AddMoney(p.fees, fee); err != nil {
+		return fmt.Errorf("fees on event %d: %w", f.Seq, err)
+	}
 	p.trades++
 	p.volume += f.Qty
-	p.fees += fee
 	if !p.hasMark {
-		return p.Mark(f.Price)
+		p.mark = f.Price
 	}
-	return p.revalue()
+	return nil
 }
 
 // Mark revalues the position at price, normally the mid after the latest event.
 func (p *Portfolio) Mark(price market.Price) error {
 	p.mark, p.hasMark = price, true
-	return p.revalue()
+	return p.Revalue()
 }
 
-func (p *Portfolio) revalue() error {
+// Revalue measures equity at the last mark, for events after which the book has no mid.
+func (p *Portfolio) Revalue() error {
 	equity, err := p.equity()
 	if err != nil {
 		return err

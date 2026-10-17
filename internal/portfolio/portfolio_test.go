@@ -27,13 +27,20 @@ func mark(price market.Price) step {
 	return step{mark: price}
 }
 
+func revalue() step {
+	return step{}
+}
+
 func replay(t *testing.T, p *portfolio.Portfolio, steps []step) {
 	t.Helper()
 	for _, s := range steps {
 		var err error
-		if s.fill != nil {
+		switch {
+		case s.fill != nil:
 			err = p.Apply(*s.fill)
-		} else {
+		case s.mark == 0:
+			err = p.Revalue()
+		default:
 			err = p.Mark(s.mark)
 		}
 		if err != nil {
@@ -79,9 +86,16 @@ func TestPortfolio_ControlCalculation_TC04(t *testing.T) {
 			name: "fees reduce cash on every fill",
 			fee:  30,
 			steps: []step{
-				buy(1_000_000, 100), sell(1_000_000, 100),
+				buy(1_000_000, 100), sell(1_000_000, 100), revalue(),
 			},
 			want: portfolio.Metrics{PnL: -6_000, Trades: 2, MaxDrawdown: 6_000, Volume: 200, Fees: 6_000},
+		},
+		{
+			name: "fill and new mark on one event count as one point",
+			steps: []step{
+				mark(1_000_000), buy(1_010_000, 100), mark(1_009_500),
+			},
+			want: portfolio.Metrics{PnL: -50_000, Trades: 1, MaxDrawdown: 50_000, Position: 100, Volume: 100},
 		},
 		{
 			name: "drawdown measured from the running peak",

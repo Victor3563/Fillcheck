@@ -5,8 +5,6 @@
 package l3queue
 
 import (
-	"slices"
-
 	"github.com/Victor3563/Fillcheck/internal/book"
 	"github.com/Victor3563/Fillcheck/internal/exec"
 	"github.com/Victor3563/Fillcheck/internal/market"
@@ -15,7 +13,7 @@ import (
 const Name = "l3queue"
 
 type Model struct {
-	orders exec.Orders[*place]
+	orders exec.Orders[behind]
 }
 
 var _ exec.Model = (*Model)(nil)
@@ -24,11 +22,8 @@ func New() *Model {
 	return &Model{}
 }
 
-func (m *Model) Activate(order market.Order, view book.View) error {
-	return m.orders.Add(order, &place{
-		ahead:  view.Queue(order.Side, order.Price),
-		behind: make(map[market.OrderID]bool),
-	})
+func (m *Model) Activate(order market.Order, _ book.View) error {
+	return m.orders.Add(order, behind{})
 }
 
 func (m *Model) Cancel(id market.OrderID) error {
@@ -49,23 +44,22 @@ func (m *Model) OnEvent(ev market.Event, view book.View) []market.Fill {
 		if r.Order.Kind == market.Market {
 			continue
 		}
-		fills = exec.FillAtLimit(fills, r, passiveQty(r, ev), ev)
+		fills = exec.FillAtLimit(fills, r, advanceQueue(r, ev), ev)
 	}
 	m.orders.Settle()
 	return fills
 }
 
-func passiveQty(r *exec.Resting[*place], ev market.Event) market.Qty {
+func advanceQueue(r *exec.Resting[behind], ev market.Event) market.Qty {
 	if exec.CrossesUs(ev, r.Order) {
 		return ev.Size
 	}
 	switch exec.Against(ev, r.Order) {
 	case exec.ThroughLimit:
-		r.State.ahead = nil
 		return ev.Size
 	case exec.AtLimit:
-		if ev.Type == market.Execution {
-			return r.State.execute(ev)
+		if ev.Type == market.Execution && r.State[ev.OrderID] {
+			return ev.Size
 		}
 		return 0
 	default:
@@ -76,50 +70,17 @@ func passiveQty(r *exec.Resting[*place], ev market.Event) market.Qty {
 	}
 }
 
-// place is our order's position in the level queue: the orders ahead of it with what is left of
-// them, and the IDs of orders that joined the level after it.
-type place struct {
-	ahead  []book.QueueEntry
-	behind map[market.OrderID]bool
-}
+// behind holds the orders that joined our level after our order. In a FIFO queue every
+// execution of such an order would have filled ours first; executions and cancellations of the
+// orders ahead, the anonymous volume included, never fill us, so they need no bookkeeping.
+type behind map[market.OrderID]bool
 
-func (p *place) execute(ev market.Event) market.Qty {
-	if p.behind[ev.OrderID] {
-		return ev.Size
-	}
-	p.reduceAhead(ev.OrderID, ev.Size)
-	return 0
-}
-
-func (p *place) observe(ev market.Event) {
+func (b behind) observe(ev market.Event) {
 	switch ev.Type {
 	case market.Submission:
-		p.behind[ev.OrderID] = true
-	case market.Cancellation:
-		p.reduceAhead(ev.OrderID, ev.Size)
+		b[ev.OrderID] = true
 	case market.Deletion:
-		if p.behind[ev.OrderID] {
-			delete(p.behind, ev.OrderID)
-			return
-		}
-		p.reduceAhead(ev.OrderID, ev.Size)
+		delete(b, ev.OrderID)
 	default:
-	}
-}
-
-func (p *place) reduceAhead(id market.OrderID, qty market.Qty) {
-	if p.behind[id] {
-		return
-	}
-	i := slices.IndexFunc(p.ahead, func(e book.QueueEntry) bool { return e.OrderID == id })
-	if i < 0 {
-		i = slices.IndexFunc(p.ahead, func(e book.QueueEntry) bool { return e.OrderID == market.AnonymousOrderID })
-	}
-	if i < 0 {
-		return
-	}
-	p.ahead[i].Qty -= min(qty, p.ahead[i].Qty)
-	if p.ahead[i].Qty == 0 {
-		p.ahead = slices.Delete(p.ahead, i, i+1)
 	}
 }

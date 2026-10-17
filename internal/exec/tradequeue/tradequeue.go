@@ -43,13 +43,13 @@ func (m *Model) OnEvent(ev market.Event, view book.View) []market.Fill {
 		if r.Order.Kind == market.Market {
 			continue
 		}
-		fills = exec.FillAtLimit(fills, r, passiveQty(r, ev), ev)
+		fills = exec.FillAtLimit(fills, r, advanceQueue(r, ev), ev)
 	}
 	m.orders.Settle()
 	return fills
 }
 
-func passiveQty(r *exec.Resting[market.Qty], ev market.Event) market.Qty {
+func advanceQueue(r *exec.Resting[market.Qty], ev market.Event) market.Qty {
 	if exec.CrossesUs(ev, r.Order) {
 		return ev.Size
 	}

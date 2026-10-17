@@ -93,4 +93,30 @@ func TestEventPrice_MarketOrderFillsAtBestOpposite(t *testing.T) {
 	}
 }
 
+func TestEventPrice_PassiveBuyFillsInFull(t *testing.T) {
+	tests := []struct {
+		name string
+		ev   market.Event
+	}{
+		{name: "trade through the limit", ev: exectest.SellHitsBid(1, 9, exectest.Below, 10)},
+		{name: "new sell priced through the limit", ev: exectest.Msg{Type: market.Submission, ID: 9, Side: market.Sell, Price: exectest.Below, Qty: 10}.At(1)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			m := eventprice.New()
+			b := exectest.Book()
+			exectest.MustActivate(t, m, exectest.LimitBuy(1, exectest.Bid, 100), b)
+
+			// Act
+			fills := m.OnEvent(tt.ev, b)
+
+			// Assert
+			if len(fills) != 1 || fills[0].Price != exectest.Bid || fills[0].Qty != 100 {
+				t.Errorf("fills = %+v, want 100 at the limit %d", fills, exectest.Bid)
+			}
+		})
+	}
+}
+
 var _ exec.Model = eventprice.New()

@@ -45,10 +45,24 @@ func RunAll(ctx context.Context, in Input, specs []ModelSpec, newStrategy Strate
 		}()
 	}
 	wg.Wait()
-	if err := errors.Join(errs...); err != nil {
+	if err := firstCause(errs); err != nil {
 		return nil, err
 	}
 	return results, nil
+}
+
+func firstCause(errs []error) error {
+	var cancelled error
+	for _, err := range errs {
+		switch {
+		case err == nil:
+		case errors.Is(err, context.Canceled):
+			cancelled = err
+		default:
+			return err
+		}
+	}
+	return cancelled
 }
 
 func runModel(ctx context.Context, in Input, spec ModelSpec, newStrategy StrategyFactory) (Result, error) {
