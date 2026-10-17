@@ -1,0 +1,110 @@
+package portfolio
+
+import (
+	"fmt"
+
+	"github.com/Victor3563/Fillcheck/internal/market"
+)
+
+// Metrics are the result of one run. Money is in LOBSTER units ($0.0001).
+type Metrics struct {
+	PnL         market.Money `json:"pnl"`
+	Trades      int          `json:"trades"`
+	MaxDrawdown market.Money `json:"max_drawdown"`
+	Position    market.Qty   `json:"final_position"`
+	Volume      market.Qty   `json:"volume"`
+	Fees        market.Money `json:"fees"`
+}
+
+// Portfolio starts flat with zero capital. It is not safe for concurrent use.
+type Portfolio struct {
+	feePerShare market.Money
+	cash        market.Money
+	position    market.Qty
+	mark        market.Price
+	hasMark     bool
+	peak        market.Money
+	maxDD       market.Money
+	trades      int
+	volume      market.Qty
+	fees        market.Money
+}
+
+func New(feePerShare market.Money) *Portfolio {
+	return &Portfolio{feePerShare: feePerShare}
+}
+
+// Apply books a fill. Until the first mark, the position is valued at the fill price.
+func (p *Portfolio) Apply(f market.Fill) error {
+	notional, err := market.Notional(f.Price, f.Qty)
+	if err != nil {
+		return fmt.Errorf("fill on event %d: %w", f.Seq, err)
+	}
+	fee, err := market.Notional(market.Price(p.feePerShare), f.Qty)
+	if err != nil {
+		return fmt.Errorf("fee on event %d: %w", f.Seq, err)
+	}
+	if f.Side == market.Buy {
+		notional = -notional
+		p.position += f.Qty
+	} else {
+		p.position -= f.Qty
+	}
+	if p.cash, err = market.AddMoney(p.cash, notional-fee); err != nil {
+		return fmt.Errorf("cash on event %d: %w", f.Seq, err)
+	}
+	p.trades++
+	p.volume += f.Qty
+	p.fees += fee
+	if !p.hasMark {
+		return p.Mark(f.Price)
+	}
+	return p.revalue()
+}
+
+// Mark revalues the position at price, normally the mid after the latest event.
+func (p *Portfolio) Mark(price market.Price) error {
+	p.mark, p.hasMark = price, true
+	return p.revalue()
+}
+
+func (p *Portfolio) revalue() error {
+	equity, err := p.equity()
+	if err != nil {
+		return err
+	}
+	p.peak = max(p.peak, equity)
+	p.maxDD = max(p.maxDD, p.peak-equity)
+	return nil
+}
+
+func (p *Portfolio) equity() (market.Money, error) {
+	value, err := market.Notional(p.mark, p.position)
+	if err != nil {
+		return 0, fmt.Errorf("position value: %w", err)
+	}
+	equity, err := market.AddMoney(p.cash, value)
+	if err != nil {
+		return 0, fmt.Errorf("equity: %w", err)
+	}
+	return equity, nil
+}
+
+func (p *Portfolio) Position() market.Qty {
+	return p.position
+}
+
+func (p *Portfolio) Metrics() (Metrics, error) {
+	equity, err := p.equity()
+	if err != nil {
+		return Metrics{}, err
+	}
+	return Metrics{
+		PnL:         equity,
+		Trades:      p.trades,
+		MaxDrawdown: p.maxDD,
+		Position:    p.position,
+		Volume:      p.volume,
+		Fees:        p.fees,
+	}, nil
+}
