@@ -2,7 +2,7 @@ VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
 BIN     := bin/fillcheck
 
-.PHONY: all build test test-short cover fmt fmt-check vet lint commentguard tidy-check check hooks clean
+.PHONY: all build test test-short cover fmt fmt-check vet lint commentguard tidy-check check hooks clean demo
 
 all: check build
 
@@ -44,6 +44,11 @@ tidy-check:
 	mv go.mod.bak go.mod; mv go.sum.bak go.sum; exit $$status
 
 check: fmt-check vet lint commentguard tidy-check test
+
+demo: build
+	$(BIN) synth -out data
+	$(BIN) run examples/configs/maker.yaml
+	$(BIN) run examples/configs/taker.yaml
 
 hooks:
 	git config core.hooksPath .githooks

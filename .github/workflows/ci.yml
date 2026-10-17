@@ -22,4 +22,10 @@ jobs:
       - run: make check
       - run: make build
       - name: determinism under different GOMAXPROCS
-        run: GOMAXPROCS=1 go test -count=1 -run 'NFR02' ./...
+        run: GOMAXPROCS=1 go test -count=1 -run 'NFR02|TC08' ./...
+      - name: TC-09 offline run
+        run: |
+          go test -count=1 -run Workflow -c -o /tmp/workflow.test ./cmd/fillcheck
+          sudo unshare -n /tmp/workflow.test -test.run Workflow -test.count=1
+      - name: demo
+        run: make demo
