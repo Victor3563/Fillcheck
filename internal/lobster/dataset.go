@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/Victor3563/Fillcheck/internal/market"
 )
@@ -105,4 +106,33 @@ func insertLevel(levels []market.Level, i int, l market.Level) []market.Level {
 	copy(levels[i+1:], levels[i:])
 	levels[i] = l
 	return levels
+}
+
+// Save writes the dataset as a message and orderbook file pair named after name.
+func Save(dir string, name FileName, d Dataset) (messagePath, orderbookPath string, err error) {
+	messagePath = filepath.Join(dir, name.WithKind(KindMessage).String())
+	orderbookPath = filepath.Join(dir, name.WithKind(KindOrderbook).String())
+	if err := writeFile(messagePath, func(w io.Writer) error { return WriteMessages(w, d.Events) }); err != nil {
+		return "", "", err
+	}
+	if err := writeFile(orderbookPath, func(w io.Writer) error { return WriteOrderbook(w, d.Snapshots, d.Levels) }); err != nil {
+		return "", "", err
+	}
+	return messagePath, orderbookPath, nil
+}
+
+func writeFile(path string, write func(io.Writer) error) (err error) {
+	f, err := os.Create(path) //nolint:gosec // output path chosen by the user
+	if err != nil {
+		return fmt.Errorf("create %s: %w", path, err)
+	}
+	defer func() {
+		if cerr := f.Close(); cerr != nil && err == nil {
+			err = fmt.Errorf("close %s: %w", path, cerr)
+		}
+	}()
+	if err := write(f); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
 }
