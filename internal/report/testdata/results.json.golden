@@ -1,0 +1,77 @@
+{
+  "money_unit": "0.0001 USD",
+  "baseline": "l3queue",
+  "models": [
+    {
+      "model": "eventprice",
+      "title": "По цене события",
+      "is_baseline": false,
+      "metrics": {
+        "pnl": 150000,
+        "trades": 20,
+        "max_drawdown": 20000,
+        "final_position": 0,
+        "volume": 2000,
+        "fees": 0
+      },
+      "orders": 40,
+      "deviation_from_baseline": {
+        "pnl": {
+          "abs": 200000,
+          "rel": 4
+        },
+        "trades": {
+          "abs": 12,
+          "rel": 1.5
+        },
+        "max_drawdown": {
+          "abs": 20000,
+          "rel": null
+        }
+      }
+    },
+    {
+      "model": "tradequeue",
+      "title": "Очередь по ленте сделок",
+      "is_baseline": false,
+      "metrics": {
+        "pnl": -25000,
+        "trades": 5,
+        "max_drawdown": 0,
+        "final_position": 100,
+        "volume": 500,
+        "fees": 0
+      },
+      "orders": 40,
+      "deviation_from_baseline": {
+        "pnl": {
+          "abs": 25000,
+          "rel": 0.5
+        },
+        "trades": {
+          "abs": -3,
+          "rel": -0.375
+        },
+        "max_drawdown": {
+          "abs": 0,
+          "rel": null
+        }
+      }
+    },
+    {
+      "model": "l3queue",
+      "title": "Очередь по событиям заявок L3",
+      "is_baseline": true,
+      "metrics": {
+        "pnl": -50000,
+        "trades": 8,
+        "max_drawdown": 0,
+        "final_position": 0,
+        "volume": 800,
+        "fees": 0
+      },
+      "orders": 40
+    }
+  ],
+  "data_corrections": 0
+}

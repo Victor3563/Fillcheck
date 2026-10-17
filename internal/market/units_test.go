@@ -78,3 +78,29 @@ func TestTimestamp_String(t *testing.T) {
 		t.Errorf("String() = %q, want %q", got, want)
 	}
 }
+
+func TestMoney_Dollars(t *testing.T) {
+	tests := []struct {
+		m    market.Money
+		want string
+	}{
+		{m: 0, want: "0.0000"},
+		{m: 35, want: "0.0035"},
+		{m: -123_400, want: "-12.3400"},
+		{m: math.MinInt64, want: "-922337203685477.5808"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.want, func(t *testing.T) {
+			// Arrange
+			m := tt.m
+
+			// Act
+			got := m.Dollars()
+
+			// Assert
+			if got != tt.want {
+				t.Errorf("Dollars() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

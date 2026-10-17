@@ -67,3 +67,13 @@ func (t Timestamp) String() string {
 	ns := int64(t) % nsPerSecond
 	return fmt.Sprintf("%02d:%02d:%02d.%09d", sec/secPerHour, sec%secPerHour/secPerMin, sec%secPerMin, ns)
 }
+
+// Dollars formats money exactly, with four decimals: "-12.3400".
+func (m Money) Dollars() string {
+	sign := ""
+	if m < 0 {
+		sign = "-"
+	}
+	units := abs64(int64(m))
+	return fmt.Sprintf("%s%d.%04d", sign, units/UnitsPerDollar, units%UnitsPerDollar)
+}
