@@ -1,0 +1,153 @@
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - copyloopvar
+    - cyclop
+    - depguard
+    - dupl
+    - errname
+    - errorlint
+    - exhaustive
+    - forbidigo
+    - funlen
+    - gocognit
+    - goconst
+    - gocritic
+    - gosec
+    - intrange
+    - misspell
+    - nakedret
+    - nestif
+    - nilerr
+    - nilnil
+    - nolintlint
+    - perfsprint
+    - prealloc
+    - revive
+    - thelper
+    - unconvert
+    - unparam
+    - usestdlibvars
+    - wastedassign
+
+  settings:
+    cyclop:
+      max-complexity: 10
+    gocognit:
+      min-complexity: 15
+    funlen:
+      lines: 60
+      statements: 40
+      ignore-comments: true
+    nestif:
+      min-complexity: 4
+    nakedret:
+      max-func-lines: 0
+    dupl:
+      threshold: 120
+    exhaustive:
+      default-signifies-exhaustive: true
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    gosec:
+      excludes:
+        - G404
+    gocritic:
+      enabled-tags: [diagnostic, style, performance]
+      disabled-checks:
+        - hugeParam
+        - whyNoLint
+    revive:
+      rules:
+        - name: exported
+          arguments: [disableStutteringCheck]
+          disabled: true
+        - name: package-comments
+          disabled: true
+        - name: var-naming
+        - name: receiver-naming
+        - name: indent-error-flow
+        - name: early-return
+        - name: superfluous-else
+        - name: unused-parameter
+        - name: unexported-return
+        - name: errorf
+        - name: error-strings
+        - name: context-as-argument
+        - name: flag-parameter
+        - name: confusing-results
+        - name: modifies-value-receiver
+        - name: argument-limit
+          arguments: [4]
+        - name: function-result-limit
+          arguments: [3]
+    forbidigo:
+      forbid:
+        - pattern: ^time\.(Now|Since|Until)$
+          msg: "ADR-0005: time comes from events only"
+        - pattern: ^rand\.(Int|Int31|Int31n|Int63|Int63n|Intn|IntN|N|Float32|Float64|Perm|Shuffle|Seed|Uint32|Uint64|Read)$
+          msg: "ADR-0005: use a seeded *rand.Rand passed in explicitly"
+        - pattern: ^fmt\.Print(f|ln)?$
+          msg: "internal packages return values; printing belongs to cmd"
+    depguard:
+      rules:
+        market-is-leaf:
+          list-mode: lax
+          files: ["**/internal/market/**"]
+          deny:
+            - pkg: fillcheck/
+              desc: "market is the leaf of the dependency graph (ARCHITECTURE.md)"
+        internal-no-cmd-no-network:
+          list-mode: lax
+          files: ["**/internal/**"]
+          deny:
+            - pkg: fillcheck/cmd
+              desc: "internal must not depend on cmd"
+            - pkg: net
+              desc: "NFR-03: engine works offline"
+            - pkg: net/http
+              desc: "NFR-03: engine works offline"
+            - pkg: github.com/stretchr/testify
+              desc: "ADR-0009: use testing + go-cmp"
+        exec-models-isolated:
+          list-mode: lax
+          files: ["**/internal/exec/*/*.go", "!$test"]
+          deny:
+            - pkg: fillcheck/internal/exec/
+              desc: "execution models must not import each other; share code via internal/exec or internal/book"
+            - pkg: fillcheck/internal/portfolio
+              desc: "execution models produce fills; accounting belongs to portfolio"
+            - pkg: fillcheck/internal/lobster
+              desc: "execution models must not know the file format"
+
+  exclusions:
+    generated: strict
+    presets: [std-error-handling]
+    rules:
+      - path: ^(cmd|tools)/
+        linters: [forbidigo]
+      - path: _test\.go
+        linters: [funlen, dupl, goconst, gosec, cyclop, gocognit]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    gofmt:
+      simplify: true
+    goimports:
+      local-prefixes: [fillcheck]
+
+issues:
+  uniq-by-line: false
+  max-issues-per-linter: 0
+  max-same-issues: 0

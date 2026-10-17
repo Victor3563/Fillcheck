@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Conventional Commits: type(scope): summary — keeps history readable and changelog generatable.
+set -euo pipefail
+
+subject=$(head -n1 "$1")
+pattern='^(feat|fix|refactor|test|docs|build|ci|chore|perf)(\([a-z0-9/-]+\))?!?: .{1,72}$'
+
+if [[ "$subject" =~ ^(Merge|Revert) ]] || [[ "$subject" =~ $pattern ]]; then
+  exit 0
+fi
+
+cat >&2 <<EOF
+commit message must follow Conventional Commits:
+  <type>(<scope>): <summary up to 72 chars>
+  types: feat fix refactor test docs build ci chore perf
+  example: feat(exec/l3queue): reduce queue ahead on cancellations
+got: $subject
+EOF
+exit 1

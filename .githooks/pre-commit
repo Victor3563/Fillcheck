@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Fast checks on every commit; the full suite runs in CI and in Claude's Stop hook.
+set -euo pipefail
+
+staged_go=$(git diff --cached --name-only --diff-filter=ACM -- '*.go')
+[[ -n "$staged_go" ]] || exit 0
+
+make fmt-check
+go run ./tools/commentguard $staged_go
+go vet ./...
+golangci-lint run --new-from-rev=HEAD ./...
+go test -short -count=1 ./...
