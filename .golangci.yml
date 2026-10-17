@@ -103,13 +103,13 @@ linters:
           list-mode: lax
           files: ["**/internal/market/**"]
           deny:
-            - pkg: fillcheck/
+            - pkg: github.com/Victor3563/Fillcheck/
               desc: "market is the leaf of the dependency graph (ARCHITECTURE.md)"
         internal-no-cmd-no-network:
           list-mode: lax
           files: ["**/internal/**"]
           deny:
-            - pkg: fillcheck/cmd
+            - pkg: github.com/Victor3563/Fillcheck/cmd
               desc: "internal must not depend on cmd"
             - pkg: net
               desc: "NFR-03: engine works offline"
@@ -121,11 +121,11 @@ linters:
           list-mode: lax
           files: ["**/internal/exec/*/*.go", "!$test"]
           deny:
-            - pkg: fillcheck/internal/exec/
+            - pkg: github.com/Victor3563/Fillcheck/internal/exec/
               desc: "execution models must not import each other; share code via internal/exec or internal/book"
-            - pkg: fillcheck/internal/portfolio
+            - pkg: github.com/Victor3563/Fillcheck/internal/portfolio
               desc: "execution models produce fills; accounting belongs to portfolio"
-            - pkg: fillcheck/internal/lobster
+            - pkg: github.com/Victor3563/Fillcheck/internal/lobster
               desc: "execution models must not know the file format"
 
   exclusions:
@@ -145,7 +145,7 @@ formatters:
     gofmt:
       simplify: true
     goimports:
-      local-prefixes: [fillcheck]
+      local-prefixes: [github.com/Victor3563/Fillcheck]
 
 issues:
   uniq-by-line: false

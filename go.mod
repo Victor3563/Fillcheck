@@ -1,4 +1,4 @@
-module fillcheck
+module github.com/Victor3563/Fillcheck
 
 go 1.24
 
