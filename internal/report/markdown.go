@@ -109,7 +109,7 @@ func writeFooter(b *strings.Builder, r Report) {
 	b.WriteString("Просадка — наибольшее падение капитала от предыдущего максимума. ")
 	fmt.Fprintf(b, "«%s» — значение базы равно нулю.\n", notAvailable)
 	if r.DataCorrections > 0 {
-		fmt.Fprintf(b, "\nСтакан сверен со снимками orderbook-файла: исправлено уровней — %d. Это заявки, выставленные до начала данных.\n", r.DataCorrections)
+		fmt.Fprintf(b, "\nПри сверке видимой части стакана со снимками orderbook выполнено корректировок уровней — %d.\n", r.DataCorrections)
 	}
 	b.WriteString("\nL3 — эталон внутри этого сравнения, а не гарантия результата реальной торговли.\n")
 }

@@ -3,6 +3,8 @@ package lobster
 import (
 	"fmt"
 	"io"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Victor3563/Fillcheck/internal/market"
@@ -15,14 +17,17 @@ const (
 )
 
 // ParseOrderbook reads an orderbook file. Row k is the book after event k of the message file.
-// It returns the snapshots and the number of levels per side the file was recorded with.
+// Snapshots are read-only. Consecutive rows can share unchanged sides.
 func ParseOrderbook(r io.Reader) ([]market.Depth, int, error) {
-	var (
-		snapshots []market.Depth
-		levels    int
-	)
+	return readSnapshots(r, 0)
+}
+
+func readSnapshots(r io.Reader, capacity int) ([]market.Depth, int, error) {
+	snapshots := make([]market.Depth, 0, capacity)
+	var scratch, previous market.Depth
+	var levels int
 	err := eachLine(r, func(line string, _ int) error {
-		depth, n, err := parseOrderbookLine(line)
+		n, err := parseOrderbookLine(line, &scratch)
 		if err != nil {
 			return err
 		}
@@ -32,7 +37,9 @@ func ParseOrderbook(r io.Reader) ([]market.Depth, int, error) {
 		if n != levels {
 			return fmt.Errorf("%w: %d levels, earlier rows have %d", ErrFormat, n, levels)
 		}
-		snapshots = append(snapshots, depth)
+		previous.Asks = snapshotSide(previous.Asks, scratch.Asks)
+		previous.Bids = snapshotSide(previous.Bids, scratch.Bids)
+		snapshots = append(snapshots, previous)
 		return nil
 	})
 	if err != nil {
@@ -41,26 +48,39 @@ func ParseOrderbook(r io.Reader) ([]market.Depth, int, error) {
 	return snapshots, levels, nil
 }
 
-func parseOrderbookLine(line string) (market.Depth, int, error) {
-	fields := strings.Split(strings.TrimSpace(line), ",")
-	if len(fields)%columnsPerLevel != 0 {
-		return market.Depth{}, 0, fmt.Errorf("%w: %d columns is not a multiple of %d", ErrFormat, len(fields), columnsPerLevel)
+func snapshotSide(previous, current []market.Level) []market.Level {
+	if slices.Equal(previous, current) {
+		return previous
 	}
-	values, err := parseInts(fields)
-	if err != nil {
-		return market.Depth{}, 0, err
-	}
-	levels := len(values) / columnsPerLevel
-	var depth market.Depth
-	for i := range levels {
-		ask, bid, err := levelPair(values[i*columnsPerLevel : (i+1)*columnsPerLevel])
+	return slices.Clone(current)
+}
+
+func parseOrderbookLine(line string, depth *market.Depth) (int, error) {
+	depth.Asks = depth.Asks[:0]
+	depth.Bids = depth.Bids[:0]
+	var pair [columnsPerLevel]int64
+	count := 0
+	for field := range strings.SplitSeq(strings.TrimSpace(line), ",") {
+		v, err := strconv.ParseInt(field, 10, 64)
 		if err != nil {
-			return market.Depth{}, 0, fmt.Errorf("level %d: %w", i+1, err)
+			return 0, fmt.Errorf("%w: column %d: %q is not an integer", ErrFormat, count+1, field)
+		}
+		pair[count%columnsPerLevel] = v
+		count++
+		if count%columnsPerLevel != 0 {
+			continue
+		}
+		ask, bid, err := levelPair(pair[:])
+		if err != nil {
+			return 0, fmt.Errorf("level %d: %w", count/columnsPerLevel, err)
 		}
 		depth.Asks = appendLevel(depth.Asks, ask)
 		depth.Bids = appendLevel(depth.Bids, bid)
 	}
-	return depth, levels, nil
+	if count%columnsPerLevel != 0 {
+		return 0, fmt.Errorf("%w: %d columns is not a multiple of %d", ErrFormat, count, columnsPerLevel)
+	}
+	return count / columnsPerLevel, nil
 }
 
 func levelPair(v []int64) (ask, bid market.Level, err error) {

@@ -50,7 +50,7 @@ type Outcome struct {
 
 // Run executes the test with all five models and saves it under opts.RunsDir.
 func Run(ctx context.Context, test config.Test, opts Options) (Outcome, error) {
-	out, err := execute(ctx, test, opts)
+	out, err := execute(ctx, test, opts, nil)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -61,14 +61,25 @@ func Run(ctx context.Context, test config.Test, opts Options) (Outcome, error) {
 	return out, nil
 }
 
-func execute(ctx context.Context, test config.Test, opts Options) (Outcome, error) {
+func execute(ctx context.Context, test config.Test, opts Options, saved *runstore.Saved) (Outcome, error) {
+	if err := ctx.Err(); err != nil {
+		return Outcome{}, err
+	}
 	newStrategy := func() (strategy.Strategy, error) {
 		return opts.Strategies.New(test.Strategy.Name, test.Strategy.Params)
 	}
 	if _, err := newStrategy(); err != nil {
 		return Outcome{}, err
 	}
-	in, date, err := loadInput(test)
+	date, err := checkFileNames(test)
+	if err != nil {
+		return Outcome{}, err
+	}
+	data, err := prepareData(opts.RunsDir, test.Data, saved)
+	if err != nil {
+		return Outcome{}, err
+	}
+	in, err := loadInput(test, data.paths)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -81,38 +92,34 @@ func execute(ctx context.Context, test config.Test, opts Options) (Outcome, erro
 	if err != nil {
 		return Outcome{}, err
 	}
-	manifest, err := buildManifest(test, in.Window, specs, opts)
+	manifest, err := data.buildManifest(test, in.Window, specs, opts)
 	if err != nil {
 		return Outcome{}, err
 	}
 	return render(manifest, rep, date)
 }
 
-func loadInput(test config.Test) (engine.Input, string, error) {
-	date, err := checkFileNames(test)
+func loadInput(test config.Test, paths config.Data) (engine.Input, error) {
+	ds, err := lobster.Load(paths.Message, paths.Orderbook)
 	if err != nil {
-		return engine.Input{}, "", err
-	}
-	ds, err := lobster.Load(test.Data.Message, test.Data.Orderbook)
-	if err != nil {
-		return engine.Input{}, "", err
+		return engine.Input{}, err
 	}
 	start, end, err := test.Period.Window(ds.Events[0].Time, ds.Events[len(ds.Events)-1].Time)
 	if err != nil {
-		return engine.Input{}, "", err
+		return engine.Input{}, err
 	}
 	if !hasEventWithin(ds, start, end) {
-		return engine.Input{}, "", fmt.Errorf("%w: %s – %s", ErrEmptyPeriod, config.FormatClock(start), config.FormatClock(end))
+		return engine.Input{}, fmt.Errorf("%w: %s – %s", ErrEmptyPeriod, config.FormatClock(start), config.FormatClock(end))
 	}
 	fee, err := test.Costs.Fee()
 	if err != nil {
-		return engine.Input{}, "", err
+		return engine.Input{}, err
 	}
 	return engine.Input{
 		Events: ds.Events, Snapshots: ds.Snapshots, Levels: ds.Levels, Initial: ds.InitialDepth(),
 		Window:   engine.Window{Start: start, End: end},
 		Settings: engine.Settings{FeePerShare: fee},
-	}, date, nil
+	}, nil
 }
 
 func checkFileNames(test config.Test) (string, error) {
@@ -148,40 +155,24 @@ func reportRuns(results []engine.Result) []report.Run {
 	return runs
 }
 
-func buildManifest(test config.Test, w engine.Window, specs []engine.ModelSpec, opts Options) (runstore.Manifest, error) {
+func (d inputData) buildManifest(test config.Test, w engine.Window, specs []engine.ModelSpec, opts Options) (runstore.Manifest, error) {
 	m := runstore.Manifest{
 		CreatedAt:     opts.CreatedAt,
 		EngineVersion: opts.EngineVersion,
 		Test:          test,
+		DataFiles:     d.files,
 		Window:        runstore.Window{Start: config.FormatClock(w.Start), End: config.FormatClock(w.End)},
 		Baseline:      engine.Baseline,
 	}
 	for _, s := range specs {
 		m.Models = append(m.Models, runstore.ModelRecord{Name: s.Name, Params: s.Params})
 	}
-	files, err := hashData(test.Data)
-	if err != nil {
-		return runstore.Manifest{}, err
-	}
-	m.DataFiles = files
 	id, err := runstore.ComputeID(m)
 	if err != nil {
 		return runstore.Manifest{}, err
 	}
 	m.RunID = id
 	return m, nil
-}
-
-func hashData(d config.Data) ([]runstore.DataFile, error) {
-	msg, err := runstore.HashFile(roleMessage, d.Message)
-	if err != nil {
-		return nil, err
-	}
-	ob, err := runstore.HashFile(roleOrderbook, d.Orderbook)
-	if err != nil {
-		return nil, err
-	}
-	return []runstore.DataFile{msg, ob}, nil
 }
 
 func render(m runstore.Manifest, rep report.Report, date string) (Outcome, error) {

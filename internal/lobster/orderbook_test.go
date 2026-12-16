@@ -34,6 +34,36 @@ func TestParseOrderbook_DropsEmptyLevels(t *testing.T) {
 	}
 }
 
+func TestParseOrderbook_OnlyUnchangedSidesShareStorage(t *testing.T) {
+	// Arrange
+	input := "1000100,20,1000000,10\n" +
+		"1000100,20,1000000,8\n" +
+		"1000100,15,1000000,8\n" +
+		"9999999999,0,1000000,8\n" +
+		"1000200,5,1000000,9\n"
+
+	// Act
+	got, _, err := lobster.ParseOrderbook(strings.NewReader(input))
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []market.Depth{
+		{Asks: []market.Level{{Price: 1_000_100, Qty: 20}}, Bids: []market.Level{{Price: 1_000_000, Qty: 10}}},
+		{Asks: []market.Level{{Price: 1_000_100, Qty: 20}}, Bids: []market.Level{{Price: 1_000_000, Qty: 8}}},
+		{Asks: []market.Level{{Price: 1_000_100, Qty: 15}}, Bids: []market.Level{{Price: 1_000_000, Qty: 8}}},
+		{Asks: []market.Level{}, Bids: []market.Level{{Price: 1_000_000, Qty: 8}}},
+		{Asks: []market.Level{{Price: 1_000_200, Qty: 5}}, Bids: []market.Level{{Price: 1_000_000, Qty: 9}}},
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatalf("historical snapshots changed (-want +got):\n%s", diff)
+	}
+	if &got[0].Asks[0] != &got[1].Asks[0] || &got[1].Bids[0] != &got[2].Bids[0] {
+		t.Error("unchanged sides were copied")
+	}
+}
+
 func TestParseOrderbook_Invalid(t *testing.T) {
 	tests := []struct {
 		name  string

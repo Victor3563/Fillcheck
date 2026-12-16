@@ -3,11 +3,18 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/Victor3563/Fillcheck/internal/config"
+	"github.com/Victor3563/Fillcheck/internal/report"
+	"github.com/Victor3563/Fillcheck/internal/runstore"
 )
 
 type workspace struct {
@@ -32,8 +39,8 @@ func (w workspace) config(t *testing.T, strategyBlock string) string {
 	path := filepath.Join(w.dir, "test.yaml")
 	content := fmt.Sprintf(`instrument: SYNTH
 data:
-  message: %s
-  orderbook: %s
+  message: %q
+  orderbook: %q
 period:
   start: "09:30:30"
   end: "09:32:30"
@@ -73,6 +80,14 @@ func TestWorkflow_RunSavesConditionsAndFiveResults_TC01_TC03_TC06(t *testing.T) 
 	w := newWorkspace(t)
 	cfg := w.config(t, makerBlock)
 	runs := filepath.Join(w.dir, "runs")
+	want := config.Test{
+		Instrument: "SYNTH",
+		Data:       config.Data{Message: w.message, Orderbook: w.orderbook},
+		Period:     config.Period{Start: "09:30:30", End: "09:32:30"},
+		Strategy:   config.Strategy{Name: "maker", Params: map[string]string{"size": "100", "max_position": "300"}},
+		Costs:      config.Costs{FeePerShare: "0.0010"},
+		Models:     config.Models{SlippageTicks: 1},
+	}
 
 	// Act
 	stdout, stderr, code := execute(t, "run", "-out", runs, cfg)
@@ -82,17 +97,32 @@ func TestWorkflow_RunSavesConditionsAndFiveResults_TC01_TC03_TC06(t *testing.T) 
 		t.Fatalf("run exit %d: %s", code, stderr)
 	}
 	dir := savedDir(t, stdout)
-	manifest := readFile(t, filepath.Join(dir, "manifest.json"))
-	for _, want := range []string{`"instrument": "SYNTH"`, `"name": "maker"`, `"max_position": "300"`, `"start": "09:30:30"`, w.message, `"engine_version": "dev"`, `"sha256"`} {
-		if !strings.Contains(manifest, want) {
-			t.Errorf("manifest lacks %s", want)
+	saved, err := runstore.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := saved.Manifest
+	if diff := cmp.Diff(want, m.Test); diff != "" {
+		t.Errorf("saved settings mismatch (-want +got):\n%s", diff)
+	}
+	if m.EngineVersion != version || len(m.DataFiles) != 2 {
+		t.Errorf("manifest has version %q and %d files, want %q and 2", m.EngineVersion, len(m.DataFiles), version)
+	}
+	for _, file := range m.DataFiles {
+		if len(file.SHA256) != 64 || file.Bytes == 0 {
+			t.Errorf("missing SHA-256 or size for %q", file.Path)
 		}
 	}
-	results := readFile(t, filepath.Join(dir, "results.json"))
-	for _, model := range []string{"eventprice", "slippage", "levelvolume", "tradequeue", "l3queue"} {
-		if !strings.Contains(results, `"model": "`+model+`"`) {
-			t.Errorf("results lack model %s", model)
-		}
+	var result report.Report
+	if err := json.Unmarshal(saved.Results, &result); err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, len(result.Models))
+	for i, row := range result.Models {
+		names[i] = row.Model
+	}
+	if diff := cmp.Diff([]string{"eventprice", "slippage", "levelvolume", "tradequeue", "l3queue"}, names); diff != "" {
+		t.Errorf("saved models mismatch (-want +got):\n%s", diff)
 	}
 	if !strings.Contains(readFile(t, filepath.Join(dir, "report.md")), "База сравнения — **l3queue**") {
 		t.Error("report does not name the baseline")
