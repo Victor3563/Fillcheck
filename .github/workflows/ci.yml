@@ -33,6 +33,16 @@ jobs:
           sudo unshare -n /tmp/workflow.test -test.run Workflow -test.count=1
       - name: demo
         run: make demo
+      - name: Render the offline dashboard in Chrome
+        run: |
+          bin/fillcheck web -export Fillcheck.html
+          google-chrome --headless --disable-gpu --dump-dom "file://$PWD/Fillcheck.html" > "$RUNNER_TEMP/preview.html"
+          test "$(grep -o 'class="barRow' "$RUNNER_TEMP/preview.html" | wc -l)" -eq 5
+          grep -q '<tbody id="rows"><tr>' "$RUNNER_TEMP/preview.html"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fillcheck-offline-demo
+          path: Fillcheck.html
 
   windows:
     runs-on: windows-latest
