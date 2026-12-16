@@ -156,6 +156,34 @@ func TestL3Queue_DeletedOrderBehindNoLongerFillsUs(t *testing.T) {
 	}
 }
 
+func TestL3Queue_QuotationOnlyPeriodPreservesPriority(t *testing.T) {
+	// Arrange
+	m := l3queue.New()
+	b := book.FromDepth(market.Depth{Asks: []market.Level{{Price: exectest.Ask, Qty: 60}}})
+	exectest.MustActivate(t, m, exectest.LimitBuy(100, exectest.Below, 25), b)
+	events := []market.Event{
+		{Type: market.Halt, Price: -1},
+		{Type: market.Halt, Price: 0},
+		exectest.Msg{Type: market.Submission, ID: later, Side: market.Buy, Price: exectest.Below, Qty: 50}.At(2),
+		{Type: market.Halt, Price: market.TradingResumed},
+		exectest.SellHitsBid(4, later, exectest.Below, 10),
+	}
+	var fills []market.Fill
+
+	// Act
+	for _, ev := range events {
+		if err := b.Apply(ev); err != nil {
+			t.Fatal(err)
+		}
+		fills = append(fills, m.OnEvent(ev, b)...)
+	}
+
+	// Assert
+	if len(fills) != 1 || fills[0].Seq != 4 || fills[0].Qty != 10 {
+		t.Errorf("fills = %+v, want 10 shares after trading resumes", fills)
+	}
+}
+
 func TestL3Queue_NewSellThroughOurBidFillsUs(t *testing.T) {
 	// Arrange
 	m := l3queue.New()

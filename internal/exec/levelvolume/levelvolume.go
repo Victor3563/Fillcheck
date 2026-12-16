@@ -34,6 +34,9 @@ func (m *Model) OpenOrders() []market.Order {
 }
 
 func (m *Model) OnEvent(ev market.Event, view book.View) []market.Fill {
+	if m.orders.Pause(ev, view) {
+		return nil
+	}
 	var fills []market.Fill
 	for _, r := range m.orders.Active() {
 		if taken, ok := exec.Aggress(r, ev, view); ok {

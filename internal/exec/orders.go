@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/Victor3563/Fillcheck/internal/book"
 	"github.com/Victor3563/Fillcheck/internal/market"
 )
 
@@ -11,7 +12,7 @@ import (
 type Resting[S any] struct {
 	Order     market.Order
 	Remaining market.Qty
-	// Fresh is true only during the OnEvent call of the event the order was activated on.
+	// Fresh stays true until the first event that permits matching.
 	Fresh bool
 	State S
 }
@@ -45,11 +46,25 @@ func (o *Orders[S]) Active() []*Resting[S] {
 	return o.active
 }
 
-// Settle ends an event: filled orders leave, unfilled market orders expire, fresh orders age.
-func (o *Orders[S]) Settle() {
+// Pause suppresses matching on auction and halt markers and throughout a trading halt.
+// Market orders expire on the activation event. Limit orders retain their priority.
+func (o *Orders[S]) Pause(ev market.Event, view book.View) bool {
+	if ev.Type != market.Cross && ev.Type != market.Halt && !view.Halted() {
+		return false
+	}
+	o.removeClosed()
+	return true
+}
+
+func (o *Orders[S]) removeClosed() {
 	o.active = slices.DeleteFunc(o.active, func(r *Resting[S]) bool {
 		return r.Remaining == 0 || r.Order.Kind == market.Market
 	})
+}
+
+// Settle ends a matching event: filled orders leave, unfilled market orders expire, fresh orders age.
+func (o *Orders[S]) Settle() {
+	o.removeClosed()
 	for _, r := range o.active {
 		r.Fresh = false
 	}

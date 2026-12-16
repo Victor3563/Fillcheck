@@ -79,7 +79,7 @@ func TestReconcile_VisibleLevelMissingFromSnapshot_IsCleared(t *testing.T) {
 	}
 }
 
-func TestReconcile_LevelsBeyondSnapshotDepth_AreKept(t *testing.T) {
+func TestReconcile_HiddenLevelsKeepPriorityButAreUnavailableUntilVisible(t *testing.T) {
 	// Arrange
 	b := book.New()
 	mustApply(t, b, submit(11, market.Buy, bid100, 50))
@@ -88,10 +88,37 @@ func TestReconcile_LevelsBeyondSnapshotDepth_AreKept(t *testing.T) {
 
 	// Act
 	corrected := b.Reconcile(snapshot, 1)
+	qty := b.LevelQty(market.Buy, bid99)
+	queue := b.Queue(market.Buy, bid99)
+	all := b.Levels(market.Buy, 0)
+	excess := b.Levels(market.Buy, 2)
+	mustApply(t, b, market.Event{Type: market.Deletion, OrderID: 11, Side: market.Buy, Price: bid100, Size: 50})
+	corrected += b.Reconcile(market.Depth{Bids: []market.Level{{Price: bid99, Qty: 70}}}, 1)
 
 	// Assert
-	if corrected != 0 || b.LevelQty(market.Buy, bid99) != 70 {
-		t.Errorf("Reconcile() = %d, level 99.99 = %d; want 0 and 70", corrected, b.LevelQty(market.Buy, bid99))
+	if qty != 0 || len(queue) != 0 || !cmp.Equal(all, snapshot.Bids) || !cmp.Equal(excess, snapshot.Bids) {
+		t.Errorf("hidden bid leaked: qty %d, queue %+v, all %+v, requested two %+v", qty, queue, all, excess)
+	}
+	want := []book.QueueEntry{{OrderID: 12, Qty: 70}}
+	if corrected != 0 || !cmp.Equal(b.Queue(market.Buy, bid99), want) {
+		t.Errorf("reappearing level: corrections = %d, queue = %+v, want 0 and %+v", corrected, b.Queue(market.Buy, bid99), want)
+	}
+}
+
+func TestReconcile_RemovesAdjacentStalePricesOnBothSides(t *testing.T) {
+	// Arrange
+	b := book.FromDepth(market.Depth{
+		Bids: []market.Level{{Price: bid100, Qty: 10}, {Price: bid99, Qty: 20}},
+		Asks: []market.Level{{Price: ask101, Qty: 30}, {Price: ask102, Qty: 40}},
+	})
+	want := market.Depth{Asks: []market.Level{{Price: ask102 + market.Tick, Qty: 50}}}
+
+	// Act
+	corrected := b.Reconcile(want, 2)
+
+	// Assert
+	if corrected != 5 || len(b.Levels(market.Buy, 0)) != 0 || !cmp.Equal(b.Levels(market.Sell, 0), want.Asks) {
+		t.Errorf("got %d corrections and %+v, want 5 and %+v", corrected, b.Depth(0), want)
 	}
 }
 
