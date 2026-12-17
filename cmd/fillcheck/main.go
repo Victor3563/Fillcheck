@@ -30,6 +30,7 @@ type command struct {
 
 func commands() []command {
 	return []command{
+		{name: "web", summary: "open a local dashboard on 127.0.0.1", run: serveWeb},
 		{name: "run", summary: "run a test from a YAML configuration and save it", run: runTest},
 		{name: "replay", summary: "run a saved test again and check the results are identical", run: replayTest},
 		{name: "synth", summary: "generate a synthetic trading day in LOBSTER format", run: generateData},

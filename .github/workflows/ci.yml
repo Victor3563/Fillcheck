@@ -2,8 +2,11 @@ name: ci
 
 on:
   push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   check:
@@ -18,8 +21,8 @@ jobs:
       - uses: golangci/golangci-lint-action@v8
         with:
           version: v2.5.0
-          install-only: true
       - run: make check
+      - run: node --check cmd/fillcheck/web/app.js
       - run: make build
       - name: determinism under different GOMAXPROCS
         run: GOMAXPROCS=1 go test -count=1 -run 'NFR02|TC08' ./...
@@ -29,3 +32,73 @@ jobs:
           sudo unshare -n /tmp/workflow.test -test.run Workflow -test.count=1
       - name: demo
         run: make demo
+      - name: Render the offline dashboard in Chrome
+        run: |
+          bin/fillcheck web -export Fillcheck.html
+          google-chrome --headless --disable-gpu --dump-dom "file://$PWD/Fillcheck.html" > "$RUNNER_TEMP/preview.html"
+          test "$(grep -o 'class="barRow' "$RUNNER_TEMP/preview.html" | wc -l)" -eq 5
+          grep -q '<tbody id="rows"><tr>' "$RUNNER_TEMP/preview.html"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fillcheck-offline-demo
+          path: Fillcheck.html
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 ./...
+      - name: Build Windows CLI and dashboard
+        shell: pwsh
+        run: |
+          $version = git rev-parse --short HEAD
+          go build -trimpath -ldflags "-X main.version=$version" -o fillcheck.exe ./cmd/fillcheck
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fillcheck-windows-amd64
+          path: |
+            fillcheck.exe
+            Fillcheck-Web.cmd
+            README.md
+            tools/fetch-aapl.ps1
+
+  real-data:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - shell: pwsh
+        run: ./tools/fetch-aapl.ps1
+      - run: go test -count=1 -v -run TestLoad_AAPL ./internal/lobster
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+    needs: [check, windows]
+    runs-on: ubuntu-latest
+    concurrency: fillcheck-release
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: fillcheck-offline-demo
+      - name: Publish merged PR to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/release.sh

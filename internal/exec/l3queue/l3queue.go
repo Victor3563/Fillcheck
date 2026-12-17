@@ -35,6 +35,12 @@ func (m *Model) OpenOrders() []market.Order {
 }
 
 func (m *Model) OnEvent(ev market.Event, view book.View) []market.Fill {
+	if m.orders.Pause(ev, view) {
+		for _, r := range m.orders.Active() {
+			r.State.observe(r.Order, ev)
+		}
+		return nil
+	}
 	var fills []market.Fill
 	for _, r := range m.orders.Active() {
 		if taken, ok := exec.Aggress(r, ev, view); ok {
@@ -63,9 +69,7 @@ func advanceQueue(r *exec.Resting[behind], ev market.Event) market.Qty {
 		}
 		return 0
 	default:
-		if ev.Side == r.Order.Side && ev.Price == r.Order.Price {
-			r.State.observe(ev)
-		}
+		r.State.observe(r.Order, ev)
 		return 0
 	}
 }
@@ -75,7 +79,10 @@ func advanceQueue(r *exec.Resting[behind], ev market.Event) market.Qty {
 // orders ahead, the anonymous volume included, never fill us, so they need no bookkeeping.
 type behind map[market.OrderID]bool
 
-func (b behind) observe(ev market.Event) {
+func (b behind) observe(order market.Order, ev market.Event) {
+	if ev.Side != order.Side || ev.Price != order.Price {
+		return
+	}
 	switch ev.Type {
 	case market.Submission:
 		b[ev.OrderID] = true

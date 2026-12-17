@@ -11,7 +11,7 @@ import (
 
 var (
 	ErrEngineVersion = errors.New("engine version differs from the saved test")
-	ErrDataChanged   = errors.New("data file changed since the saved test")
+	ErrDataChanged   = runstore.ErrDataChanged
 )
 
 // Replay is the result of running a saved test again.
@@ -32,27 +32,11 @@ func ReplayRun(ctx context.Context, dir string, opts Options) (Replay, error) {
 	if m.EngineVersion != opts.EngineVersion {
 		return Replay{}, fmt.Errorf("%w: saved %s, running %s", ErrEngineVersion, m.EngineVersion, opts.EngineVersion)
 	}
-	if err := verifyData(m.DataFiles); err != nil {
-		return Replay{}, err
-	}
 	opts.CreatedAt = m.CreatedAt
-	repeated, err := execute(ctx, m.Test, opts)
+	repeated, err := execute(ctx, m.Test, opts, &saved)
 	if err != nil {
 		return Replay{}, err
 	}
 	identical := bytes.Equal(saved.Results, repeated.Results) && repeated.Manifest.RunID == m.RunID
 	return Replay{Saved: saved, Repeated: repeated, Identical: identical}, nil
-}
-
-func verifyData(files []runstore.DataFile) error {
-	for _, want := range files {
-		got, err := runstore.HashFile(want.Role, want.Path)
-		if err != nil {
-			return err
-		}
-		if got.SHA256 != want.SHA256 {
-			return fmt.Errorf("%w: %s", ErrDataChanged, want.Path)
-		}
-	}
-	return nil
 }

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fillcheck · Сравнение моделей</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="wrap top">
+      <div class="brand"><svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
+        <rect width="36" height="36" rx="10" fill="#114739"/>
+        <path d="M8 11H28M8 18H20M8 25H13" stroke="#dcffa6" stroke-width="3.3" stroke-linecap="round"/>
+        <path d="M19 24L22 27L29 19" fill="none" stroke="#dcffa6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>Fillcheck</div>
+      <span class="mode" id="mode">Локальный движок</span>
+      <button class="outline" type="button" id="history"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 1.4 7M12 7v5l3 2"/></svg>История</button>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="intro">
+      <div><h1>Сравнение моделей</h1><p id="subtitle">Одна стратегия на одной истории торгов</p></div>
+      <div class="actions">
+        <button type="button" id="save" class="outline" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Скачать JSON</button>
+        <button type="button" id="launch" class="primary"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Новый тест</span></button>
+      </div>
+    </section>
+    <div role="status" id="notice" hidden></div>
+    <div id="results" hidden>
+      <section class="cards" id="cards" aria-label="Основные результаты"></section>
+      <section class="panel">
+        <div class="chartHead">
+          <div><h2 id="chartTitle">Прибыль и убыток</h2><p id="caption"></p></div>
+          <div class="switch" id="metrics" role="group" aria-label="Показатель графика">
+            <button type="button" data-metric="pnl" aria-pressed="true">PnL</button>
+            <button type="button" data-metric="trades" aria-pressed="false">Сделки</button>
+            <button type="button" data-metric="max_drawdown" aria-pressed="false">Просадка</button>
+          </div>
+        </div>
+        <div id="bars" role="group" aria-labelledby="chartTitle"></div>
+        <div class="chartFoot">
+          <div class="legend"><span>Другие модели</span><span>Эталон L3</span></div>
+          <label><input id="delta" type="checkbox"> Показать отклонение от L3</label>
+        </div>
+      </section>
+      <section class="panel tableBox">
+        <div class="chartHead">
+          <div><h2>Результаты по моделям</h2><p>Нажмите на модель, чтобы посмотреть правила исполнения и подробности.</p></div>
+          <div class="switch" id="units" role="group" aria-label="Единицы отклонения">
+            <button type="button" data-unit="abs" aria-pressed="true">Δ Число</button>
+            <button type="button" data-unit="rel" aria-pressed="false">Δ %</button>
+          </div>
+        </div>
+        <div class="tableScroll">
+          <table><thead><tr><th>Модель</th><th>PnL, $</th><th>Δ PnL</th><th>Сделки</th><th>Δ сделок</th><th>Макс. просадка, $</th><th>Δ просадки</th></tr></thead><tbody id="rows"></tbody></table>
+        </div>
+        <div class="footnote"><span id="corrections"></span><span>Δ = модель − L3</span></div>
+      </section>
+      <section class="panel bottom">
+        <div><h2>Условия теста</h2><p id="settings"></p><p id="identity"></p></div>
+        <button id="replay" class="outline" type="button"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 1.4 7"/></svg>Проверить повтор</button>
+      </section>
+    </div>
+    <footer><span>Fillcheck · <span id="build"></span></span><span>Результат бэктеста зависит от допущений модели исполнения.</span></footer>
+  </main>
+  <dialog id="modal" aria-labelledby="dialogTitle">
+    <div class="modalHead"><h2 id="dialogTitle"></h2><button class="close" type="button" id="close" aria-label="Закрыть">×</button></div>
+    <form id="form" hidden>
+      <label class="wide">Источник<select name="source" required></select></label>
+      <p class="wide">Для своих данных положите пару CSV LOBSTER в папку data и снова откройте форму.</p>
+      <label class="wide">Стратегия<select name="strategy"><option value="maker">Maker · лимитные заявки</option><option value="taker">Taker · рыночные заявки</option></select></label>
+      <label>Размер заявки<input type="number" name="size" value="100" step="1" min="1" max="1000000" required></label>
+      <label>Лимит позиции<input type="number" name="limit" value="500" step="1" min="1" max="1000000" required></label>
+      <label>Комиссия, $ за акцию<input type="number" name="fee" value="0.0030" step="0.0001" min="0" max="100" required></label>
+      <label>Проскальзывание, тики<input name="slippage" type="number" min="0" max="1000" value="1" required></label>
+      <label>Начало периода<input type="time" name="start" step="1" aria-label="Время начала"></label>
+      <label>Конец периода<input type="time" name="end" step="1" aria-label="Время окончания"></label>
+      <p class="wide">Оставьте время пустым, чтобы проверить весь файл.</p>
+      <p id="formError" class="wide" role="alert"></p>
+      <button class="primary wide" type="submit">Запустить на пяти моделях</button>
+    </form>
+    <div id="list"></div>
+    <div id="detail"></div>
+  </dialog>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+)
+
+// exportWeb only includes public report fields. Input filenames, paths and CSV contents stay local.
+func exportWeb(runs, destination string, stdout io.Writer) error {
+	s := webServer{runs: runs}
+	results, err := s.history()
+	if err != nil {
+		return err
+	}
+	if len(results) == 0 {
+		return errors.New("no saved tests to export")
+	}
+	page, err := standalone(results)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // CLI output path, never overwrites an existing file
+	if err != nil {
+		return fmt.Errorf("create dashboard: %w", err)
+	}
+	_, writeErr := f.Write(page)
+	if err := errors.Join(writeErr, f.Close()); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Exported %d tests to %s\n", len(results), destination)
+	return nil
+}
+
+func standalone(results []webResult) ([]byte, error) {
+	html, err := dashboard.ReadFile("web/index.html")
+	if err != nil {
+		return nil, err
+	}
+	css, err := dashboard.ReadFile("web/style.css")
+	if err != nil {
+		return nil, err
+	}
+	js, err := dashboard.ReadFile("web/app.js")
+	if err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(map[string]any{"runs": results, "version": version})
+	if err != nil {
+		return nil, err
+	}
+	html = bytes.Replace(html, []byte(`<link rel="stylesheet" href="style.css">`), fmt.Appendf(nil, "<style>%s</style>", css), 1)
+	script := fmt.Appendf(nil, "<script>window.FillcheckExamples=%s;</script>\n<script>%s</script>", data, js)
+	return bytes.Replace(html, []byte(`<script src="app.js"></script>`), script, 1), nil
+}

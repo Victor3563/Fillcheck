@@ -15,9 +15,11 @@ const wholeOrder market.Qty = math.MaxInt64
 
 // Book is the historical order book. It is not safe for concurrent use.
 type Book struct {
-	bids  *ladder
-	asks  *ladder
-	index map[market.OrderID]locator
+	bids          *ladder
+	asks          *ladder
+	index         map[market.OrderID]locator
+	visibleLevels int
+	halted        bool
 }
 
 type locator struct {
@@ -56,10 +58,11 @@ func (b *Book) Apply(ev market.Event) error {
 		return b.submit(ev)
 	case market.Cancellation, market.Deletion, market.Execution:
 		b.reduce(ev)
-		return nil
+	case market.Halt:
+		b.halted = ev.Price != market.TradingResumed
 	default:
-		return nil
 	}
+	return nil
 }
 
 func (b *Book) submit(ev market.Event) error {
@@ -97,26 +100,42 @@ func (b *Book) Best(side market.Side) (market.Level, bool) {
 	return b.ladder(side).best()
 }
 
+func (b *Book) Halted() bool {
+	return b.halted
+}
+
+func (b *Book) visibleLevel(side market.Side, price market.Price) *level {
+	d := b.ladder(side)
+	n := b.visibleLevels
+	if n > 0 && len(d.prices) >= n && side.Improves(d.prices[n-1], price) {
+		return nil
+	}
+	return d.at(price)
+}
+
 func (b *Book) LevelQty(side market.Side, price market.Price) market.Qty {
-	if l := b.ladder(side).at(price); l != nil {
+	if l := b.visibleLevel(side, price); l != nil {
 		return l.total
 	}
 	return 0
 }
 
 func (b *Book) Levels(side market.Side, n int) []market.Level {
+	if b.visibleLevels > 0 && (n <= 0 || n > b.visibleLevels) {
+		n = b.visibleLevels
+	}
 	return b.ladder(side).depth(n)
 }
 
 func (b *Book) Queue(side market.Side, price market.Price) []QueueEntry {
-	if l := b.ladder(side).at(price); l != nil {
+	if l := b.visibleLevel(side, price); l != nil {
 		return slices.Clone(l.queue)
 	}
 	return nil
 }
 
 func (b *Book) Depth(n int) market.Depth {
-	return market.Depth{Bids: b.bids.depth(n), Asks: b.asks.depth(n)}
+	return market.Depth{Bids: b.Levels(market.Buy, n), Asks: b.Levels(market.Sell, n)}
 }
 
 func (b *Book) ladder(side market.Side) *ladder {

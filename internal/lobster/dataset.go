@@ -24,7 +24,7 @@ func Load(messagePath, orderbookPath string) (Dataset, error) {
 	}
 	var levels int
 	snapshots, err := readFile(orderbookPath, func(r io.Reader) ([]market.Depth, error) {
-		s, n, err := ParseOrderbook(r)
+		s, n, err := readSnapshots(r, len(events))
 		levels = n
 		return s, err
 	})

@@ -3,6 +3,7 @@ package config_test
 import (
 	"errors"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -32,10 +33,12 @@ models:
 
 func TestParse_Valid_FR01(t *testing.T) {
 	// Arrange
-	r := strings.NewReader(validYAML)
+	base := t.TempDir()
+	orderbook := filepath.Join(t.TempDir(), "absolute path", "AAPL_orderbook.csv")
+	r := strings.NewReader(strings.Replace(validYAML, "/abs/AAPL_orderbook.csv", strconv.Quote(orderbook), 1))
 
 	// Act
-	got, err := config.Parse(r, "/tests")
+	got, err := config.Parse(r, base)
 
 	// Assert
 	if err != nil {
@@ -43,7 +46,7 @@ func TestParse_Valid_FR01(t *testing.T) {
 	}
 	want := config.Test{
 		Instrument: "AAPL",
-		Data:       config.Data{Message: filepath.FromSlash("/tests/data/AAPL_message.csv"), Orderbook: "/abs/AAPL_orderbook.csv"},
+		Data:       config.Data{Message: filepath.Join(base, "data", "AAPL_message.csv"), Orderbook: orderbook},
 		Period:     config.Period{Start: "09:30:00", End: "10:00:00.5"},
 		Strategy:   config.Strategy{Name: "maker", Params: map[string]string{"size": "100"}},
 		Costs:      config.Costs{FeePerShare: "0.0030"},

@@ -27,6 +27,9 @@ func (m *Touch) OpenOrders() []market.Order {
 }
 
 func (m *Touch) OnEvent(ev market.Event, view book.View) []market.Fill {
+	if m.orders.Pause(ev, view) {
+		return nil
+	}
 	var fills []market.Fill
 	for _, r := range m.orders.Active() {
 		price, ok := m.touchPrice(r, ev, view)

@@ -15,7 +15,7 @@
 1. `make check` зелёный: формат, `go vet`, линтер, проверка комментариев, `go mod tidy`, тесты с `-race`.
 2. `make demo` в чистом клоне строит бинарь, генерирует синтетический день и печатает отчёт по пяти моделям для двух стратегий.
 3. Все проверки TC-01…TC-10 из RTM автоматизированы (таблица ниже) и выполняются в CI, TC-09 — в окружении без сети.
-4. Реальные файлы LOBSTER читаются без изменений кода. Формат проверен на ручной выборке с эталонными снимками; прогон на бесплатной выборке AAPL — задача R1.4, файл скачивает пользователь.
+4. Реальные файлы LOBSTER читаются без изменений кода. Полный день AAPL проверяется через `TestLoad_AAPL20120621_ReconcileEveryRow` после запуска `tools/fetch-aapl.ps1`. Результаты записаны в [benchmarks.md](benchmarks.md).
 
 ## Задачи и критерии приёмки
 
@@ -46,13 +46,13 @@
 | TC-01 | FR-01 | `TestParse_Valid_FR01`; `TestWorkflow_RunSavesConditionsAndFiveResults_TC01_TC03_TC06` сверяет конфигурацию с манифестом |
 | TC-02 | FR-02 | `TestRun_OrderReachesEmulationOnNextEvent_FR02`, `TestRun_IdleStrategyPlacesNoOrders_FR02` |
 | TC-03 | FR-03 | `TestRunAll_FiveLabelledResults_FR03` и сквозной тест выше |
-| TC-04 | FR-04 | `TestPortfolio_ControlCalculation_TC04` |
-| TC-05 | FR-05 | `TestBuild_DeviationFromBaseline_TC05`, `TestReport_Markdown_Golden` |
-| TC-06 | FR-06 | `TestSaveLoad_RoundTrip_TC06` и сквозной тест выше |
+| TC-04 | FR-04 | `TestPortfolio_ControlCalculation_TC04`, `TestWorkflow_HandCalculatedFiveModels_TC04_TC05` |
+| TC-05 | FR-05 | `TestWorkflow_HandCalculatedFiveModels_TC04_TC05`, `TestBuild_DeviationFromBaseline_TC05`, `TestReport_Markdown_Golden` |
+| TC-06 | FR-06 | `TestSaveLoad_RoundTrip_TC06`, `TestReplay_UsesMovedArchiveWithoutOriginalCSVs_TC06_TC08` и сквозной тест выше |
 | TC-07 | NFR-01 | `TestRunAll_FreshStrategyPerModel_NFR01`; общий `engine.Input` для всех моделей задан типом |
 | TC-08 | NFR-02 | `TestRunAll_SameInputsSameResults_NFR02`, `TestWorkflow_ReplayReproducesExactly_TC08`, шаг CI с `GOMAXPROCS=1` |
 | TC-09 | NFR-03 | шаг CI «TC-09 offline»: сквозные тесты в сетевом пространстве имён без сети; `depguard` запрещает `net` в `internal/` |
-| TC-10 | NFR-04 | `TestRun_NoLookahead_NFR04` |
+| TC-10 | NFR-04 | `TestRun_NoLookahead_NFR04`, `TestRun_MakerOrdersAndCancelsBeforeCut_TC10` |
 
 ## Продуктовые метрики
 
@@ -79,6 +79,7 @@
 | Переполнение `int64` в деньгах | Ошибка с номером события. |
 | Неизвестное поле конфигурации или параметр стратегии | Ошибка с именем поля. |
 | Данные изменились после сохранения теста | `replay` отказывается и называет файл. |
+| Оригинал удалён | При наличии проверенной копии в `runs/.data` повтор выполняется из архива. |
 | Другая версия движка | `replay` отказывается и называет обе версии. |
 | Ctrl-C | Прогоны останавливаются, частичный результат не сохраняется. |
 

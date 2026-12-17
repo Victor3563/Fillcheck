@@ -13,6 +13,7 @@ import (
 // snapshot shows. When such a level moves into view, its missing volume is added as anonymous
 // volume at the front of the queue, which is where orders older than the history belong.
 func (b *Book) Reconcile(snapshot market.Depth, levels int) int {
+	b.visibleLevels = levels
 	corrected := 0
 	for _, side := range []market.Side{market.Buy, market.Sell} {
 		corrected += b.ladder(side).reconcile(snapshot.Side(side), levels, b.index)
@@ -22,11 +23,17 @@ func (b *Book) Reconcile(snapshot market.Depth, levels int) int {
 
 func (d *ladder) reconcile(want []market.Level, levels int, index map[market.OrderID]locator) int {
 	corrected := 0
-	for _, p := range slices.Clone(d.prices) {
-		if d.isVisible(p, want, levels) && !containsPrice(want, p) {
-			d.clear(p, index)
-			corrected++
+	for i := 0; i < len(d.prices); {
+		p := d.prices[i]
+		if !d.isVisible(p, want, levels) {
+			break
 		}
+		if containsPrice(want, p) {
+			i++
+			continue
+		}
+		d.clear(p, index)
+		corrected++
 	}
 	for _, w := range want {
 		if d.levelTotal(w.Price) != w.Qty {

@@ -19,6 +19,10 @@ const (
 	Halt
 )
 
+// TradingResumed is the only type-7 price that reopens trading. LOBSTER uses -1 for
+// a halt and 0 for the quotation-only period.
+const TradingResumed Price = 1
+
 func (t EventType) String() string {
 	switch t {
 	case Submission:

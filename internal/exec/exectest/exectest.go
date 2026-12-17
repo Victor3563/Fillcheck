@@ -78,8 +78,10 @@ func RunContract(t *testing.T, c Contract) {
 	t.Run("never fills more than order size", noOverfill(c))
 	t.Run("cancelled order never fills", cancelled(c))
 	t.Run("market order expires after activation event", marketExpires(c))
+	t.Run("halt and auction markers block matching", nonTradingEvents(c))
 	t.Run("aggressive limit fills within limit", aggressive(c))
 	t.Run("own orders do not share liquidity", independentOrders(c))
+	t.Run("passive orders see the same historical trade", independentPassiveOrders(c))
 	t.Run("fill carries event time and sequence", fillStamp(c))
 	t.Run("does not change the book", bookUntouched(c))
 }
@@ -198,6 +200,44 @@ func marketExpires(c Contract) func(*testing.T) {
 	}
 }
 
+func nonTradingEvents(c Contract) func(*testing.T) {
+	return func(t *testing.T) {
+		// Arrange
+		m := c.New()
+		b := Book()
+		limit := LimitBuy(1, Ask, 20)
+		MustActivate(t, m, limit, b)
+		events := []market.Event{
+			{Type: market.Halt, Price: -1},
+			{Type: market.Halt, Price: 0},
+			Quiet(2),
+			{Type: market.Halt, Price: market.TradingResumed},
+			{Type: market.Cross, Size: 10, Price: Ask, Side: market.Sell},
+		}
+
+		// Act
+		for i, ev := range events {
+			MustActivate(t, m, market.Order{ID: market.OrderID(i + 2), Side: market.Sell, Kind: market.Market, Qty: 10}, b)
+			if err := b.Apply(ev); err != nil {
+				t.Fatalf("Apply() error = %v", err)
+			}
+			if fills := m.OnEvent(ev, b); len(fills) != 0 {
+				t.Fatalf("event %d unexpectedly filled %+v", i, fills)
+			}
+		}
+		open := m.OpenOrders()
+		fills := m.OnEvent(Quiet(5), b)
+
+		// Assert
+		if !cmp.Equal(open, []market.Order{limit}) {
+			t.Errorf("open orders = %+v, want only limit %+v", open, limit)
+		}
+		if len(fills) != 1 || fills[0].OrderID != limit.ID || fills[0].Qty != limit.Qty {
+			t.Errorf("fills after reopening = %+v, want one limit fill", fills)
+		}
+	}
+}
+
 func aggressive(c Contract) func(*testing.T) {
 	return func(t *testing.T) {
 		// Arrange
@@ -239,6 +279,26 @@ func independentOrders(c Contract) func(*testing.T) {
 		}
 		if filled[1] != 400 || filled[2] != 400 {
 			t.Errorf("filled %v, want 400 for each order", filled)
+		}
+	}
+}
+
+func independentPassiveOrders(c Contract) func(*testing.T) {
+	return func(t *testing.T) {
+		// Arrange
+		m := c.New()
+		b := Book()
+		MustActivate(t, m, LimitBuy(1, Bid, 30), b)
+		MustActivate(t, m, LimitBuy(2, Bid, 30), b)
+		m.OnEvent(Quiet(0), b)
+		trade := SellHitsBid(1, 7, Below, 30)
+
+		// Act
+		fills := m.OnEvent(trade, b)
+
+		// Assert
+		if len(fills) != 2 || fills[0].OrderID != 1 || fills[1].OrderID != 2 || TotalQty(fills) != 2*trade.Size {
+			t.Errorf("fills = %+v, want both independent orders to see the same 30 shares (ADR-0006)", fills)
 		}
 	}
 }
