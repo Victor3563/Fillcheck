@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,15 +10,19 @@ import (
 	"os"
 )
 
-// exportWeb only includes public report fields. Input filenames, paths and CSV contents stay local.
-func exportWeb(runs, destination string, stdout io.Writer) error {
-	s := webServer{runs: runs}
+func (s *webServer) exportWeb(ctx context.Context, destination, events string, stdout io.Writer) error {
 	results, err := s.history()
 	if err != nil {
 		return err
 	}
 	if len(results) == 0 {
 		return errors.New("no saved tests to export")
+	}
+	s.exportPlayback(results, stdout)
+	if events != "" {
+		if err := s.exportEvents(ctx, results, events); err != nil {
+			return err
+		}
 	}
 	page, err := standalone(results)
 	if err != nil {
@@ -47,6 +52,14 @@ func standalone(results []webResult) ([]byte, error) {
 	js, err := dashboard.ReadFile("web/app.js")
 	if err != nil {
 		return nil, err
+	}
+	for _, file := range []string{"chart.js", "book.js", "events.js"} {
+		src, err := dashboard.ReadFile("web/" + file)
+		if err != nil {
+			return nil, err
+		}
+		tag := fmt.Appendf(nil, `<script src="%s"></script>`, file)
+		html = bytes.Replace(html, tag, fmt.Appendf(nil, "<script>%s</script>", src), 1)
 	}
 	data, err := json.Marshal(map[string]any{"runs": results, "version": version})
 	if err != nil {

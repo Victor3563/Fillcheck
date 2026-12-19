@@ -15,6 +15,7 @@ import (
 	"github.com/Victor3563/Fillcheck/examples/strategies"
 	"github.com/Victor3563/Fillcheck/internal/app"
 	"github.com/Victor3563/Fillcheck/internal/config"
+	"github.com/Victor3563/Fillcheck/internal/engine"
 	"github.com/Victor3563/Fillcheck/internal/lobster"
 	"github.com/Victor3563/Fillcheck/internal/runstore"
 	"github.com/Victor3563/Fillcheck/internal/synth"
@@ -43,17 +44,20 @@ type webRequest struct {
 }
 
 type webResult struct {
-	ID         string          `json:"id"`
-	Created    string          `json:"created"`
-	Version    string          `json:"version"`
-	Instrument string          `json:"instrument"`
-	Date       string          `json:"date"`
-	Levels     int             `json:"levels"`
-	Window     runstore.Window `json:"window"`
-	Strategy   config.Strategy `json:"strategy"`
-	Fee        string          `json:"fee"`
-	Slippage   int64           `json:"slippage"`
-	Report     json.RawMessage `json:"report"`
+	Curve      json.RawMessage    `json:"curve,omitempty"`
+	Book       json.RawMessage    `json:"book,omitempty"`
+	Events     []engine.EventStep `json:"events,omitempty"`
+	ID         string             `json:"id"`
+	Created    string             `json:"created"`
+	Version    string             `json:"version"`
+	Instrument string             `json:"instrument"`
+	Date       string             `json:"date"`
+	Levels     int                `json:"levels"`
+	Window     runstore.Window    `json:"window"`
+	Strategy   config.Strategy    `json:"strategy"`
+	Fee        string             `json:"fee"`
+	Slippage   int64              `json:"slippage"`
+	Report     json.RawMessage    `json:"report"`
 }
 
 func summary(m runstore.Manifest, results []byte) webResult {

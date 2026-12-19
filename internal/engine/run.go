@@ -18,12 +18,18 @@ const cancellationCheckInterval = 1 << 14
 var ErrStrategyPanic = errors.New("strategy panicked")
 
 // Result is the outcome of one run. Corrections counts book levels reconciled with snapshots.
+// PeakTime and TroughTime locate the first maximum drawdown across all events, even between
+// samples. Both default to the window start when drawdown is zero.
 type Result struct {
 	Model       string
 	Title       string
 	Metrics     portfolio.Metrics
 	Orders      int
 	Corrections int
+	Curve       []Point
+	Book        []BookFrame
+	PeakTime    market.Timestamp
+	TroughTime  market.Timestamp
 }
 
 type marketView struct {
@@ -46,27 +52,49 @@ type runner struct {
 	view        *marketView
 	sink        sink
 	corrections int
+	curve       curve
+	tape        bookTape
+	trace       *eventTrace
 }
 
 // Run replays the input once with the given model and strategy.
 func Run(ctx context.Context, in Input, model exec.Model, algo strategy.Strategy) (Result, error) {
-	if err := in.Validate(); err != nil {
+	r, err := newRunner(in, model, algo)
+	if err != nil {
 		return Result{}, err
+	}
+	return r.run(ctx)
+}
+
+func newRunner(in Input, model exec.Model, algo strategy.Strategy) (*runner, error) {
+	if err := in.Validate(); err != nil {
+		return nil, err
 	}
 	b := book.FromDepth(in.Initial)
 	p := portfolio.New(in.Settings.FeePerShare)
 	r := &runner{
 		in: in, book: b, model: model, strategy: algo, portfolio: p,
-		view: &marketView{View: b, portfolio: p, model: model},
+		view:  &marketView{View: b, portfolio: p, model: model},
+		curve: newCurve(in.Window, len(in.Events)),
 	}
+	r.tape = newBookTape(model, len(r.curve.points))
+	return r, nil
+}
+
+func (r *runner) run(ctx context.Context) (Result, error) {
 	if err := r.replay(ctx); err != nil {
 		return Result{}, err
 	}
-	metrics, err := p.Metrics()
+	r.captureThrough(r.in.Window.End)
+	metrics, err := r.portfolio.Metrics()
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Metrics: metrics, Orders: r.sink.placed, Corrections: r.corrections}, nil
+	return Result{
+		Metrics: metrics, Orders: r.sink.placed, Corrections: r.corrections,
+		Curve: r.curve.finish(), PeakTime: r.curve.peakTime, TroughTime: r.curve.troughTime,
+		Book: r.tape.frames,
+	}, nil
 }
 
 func (r *runner) replay(ctx context.Context) error {
@@ -87,6 +115,7 @@ func (r *runner) replay(ctx context.Context) error {
 func (r *runner) step(i int, ev market.Event) error {
 	isTrading := ev.Time >= r.in.Window.Start
 	if isTrading {
+		r.captureThrough(ev.Time - 1)
 		if err := r.activatePending(); err != nil {
 			return err
 		}
@@ -101,7 +130,8 @@ func (r *runner) step(i int, ev market.Event) error {
 }
 
 func (r *runner) activatePending() error {
-	for _, c := range r.sink.drain() {
+	commands := r.sink.drain()
+	for _, c := range commands {
 		if c.cancel != 0 {
 			if err := r.model.Cancel(c.cancel); err != nil && !errors.Is(err, exec.ErrUnknownOrder) {
 				return fmt.Errorf("cancel order %d: %w", c.cancel, err)
@@ -112,12 +142,18 @@ func (r *runner) activatePending() error {
 			return fmt.Errorf("activate order %d: %w", c.order.ID, err)
 		}
 	}
+	if r.trace != nil {
+		r.trace.start(r, commands)
+	}
 	return nil
 }
 
 func (r *runner) applyToBook(i int, ev market.Event) error {
 	if err := r.book.Apply(ev); err != nil {
 		return err
+	}
+	if r.trace != nil && ev.Time >= r.in.Window.Start {
+		r.trace.message(r, ev)
 	}
 	if len(r.in.Snapshots) > 0 {
 		r.corrections += r.book.Reconcile(r.in.Snapshots[i], r.in.Levels)
@@ -126,6 +162,9 @@ func (r *runner) applyToBook(i int, ev market.Event) error {
 }
 
 func (r *runner) trade(ev market.Event) error {
+	if r.trace != nil {
+		r.trace.beforeMatch(r)
+	}
 	fills := r.model.OnEvent(ev, r.book)
 	for _, f := range fills {
 		if err := r.portfolio.Apply(f); err != nil {
@@ -135,8 +174,16 @@ func (r *runner) trade(ev market.Event) error {
 	if err := r.revalue(); err != nil {
 		return err
 	}
+	r.curve.observe(ev.Time, r.portfolio.Valuation())
+	r.tape.observe(fills)
 	r.view.now = ev.Time
-	return r.callStrategy(ev, fills)
+	if err := r.callStrategy(ev, fills); err != nil {
+		return err
+	}
+	if r.trace != nil {
+		return r.trace.finish(r, ev, fills)
+	}
+	return nil
 }
 
 func (r *runner) revalue() error {

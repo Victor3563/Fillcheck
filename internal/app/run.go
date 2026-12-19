@@ -45,6 +45,8 @@ type Outcome struct {
 	Manifest runstore.Manifest
 	Report   report.Report
 	Results  []byte
+	Curve    []byte
+	Book     []byte
 	Markdown []byte
 }
 
@@ -56,6 +58,12 @@ func Run(ctx context.Context, test config.Test, opts Options) (Outcome, error) {
 	}
 	out.Dir, err = runstore.Save(opts.RunsDir, out.Manifest, out.Results, out.Markdown)
 	if err != nil {
+		return Outcome{}, err
+	}
+	if err := runstore.SaveCurve(out.Dir, out.Curve); err != nil {
+		return Outcome{}, err
+	}
+	if err := runstore.SaveBook(out.Dir, out.Book); err != nil {
 		return Outcome{}, err
 	}
 	return out, nil
@@ -88,15 +96,11 @@ func execute(ctx context.Context, test config.Test, opts Options, saved *runstor
 	if err != nil {
 		return Outcome{}, err
 	}
-	rep, err := report.Build(reportRuns(results), engine.Baseline, results[0].Corrections)
-	if err != nil {
-		return Outcome{}, err
-	}
 	manifest, err := data.buildManifest(test, in.Window, specs, opts)
 	if err != nil {
 		return Outcome{}, err
 	}
-	return render(manifest, rep, date)
+	return render(manifest, results, date)
 }
 
 func loadInput(test config.Test, paths config.Data) (engine.Input, error) {
@@ -149,7 +153,8 @@ func hasEventWithin(ds lobster.Dataset, start, end market.Timestamp) bool {
 
 func reportRuns(results []engine.Result) []report.Run {
 	runs := make([]report.Run, len(results))
-	for i, r := range results {
+	for i := range results {
+		r := &results[i]
 		runs[i] = report.Run{Model: r.Model, Title: r.Title, Metrics: r.Metrics, Orders: r.Orders}
 	}
 	return runs
@@ -175,8 +180,20 @@ func (d inputData) buildManifest(test config.Test, w engine.Window, specs []engi
 	return m, nil
 }
 
-func render(m runstore.Manifest, rep report.Report, date string) (Outcome, error) {
+func render(m runstore.Manifest, rows []engine.Result, date string) (Outcome, error) {
+	rep, err := report.Build(reportRuns(rows), engine.Baseline, rows[0].Corrections)
+	if err != nil {
+		return Outcome{}, err
+	}
 	results, err := runstore.EncodeJSON(rep)
+	if err != nil {
+		return Outcome{}, err
+	}
+	curve, err := encodeCurve(rows)
+	if err != nil {
+		return Outcome{}, err
+	}
+	book, err := encodeBook(rows)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -184,7 +201,7 @@ func render(m runstore.Manifest, rep report.Report, date string) (Outcome, error
 	if err := rep.WriteMarkdown(&md, header(m, date)); err != nil {
 		return Outcome{}, err
 	}
-	return Outcome{Manifest: m, Report: rep, Results: results, Markdown: md.Bytes()}, nil
+	return Outcome{Manifest: m, Report: rep, Results: results, Curve: curve, Book: book, Markdown: md.Bytes()}, nil
 }
 
 func header(m runstore.Manifest, date string) report.Header {

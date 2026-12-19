@@ -15,16 +15,19 @@ import (
 	"time"
 
 	"github.com/Victor3563/Fillcheck/internal/app"
+	"github.com/Victor3563/Fillcheck/internal/runstore"
 )
 
 //go:embed web
 var dashboard embed.FS
 
 type webServer struct {
-	data string
-	runs string
-	host string
-	job  sync.Mutex
+	audit  *webLog
+	data   string
+	runs   string
+	host   string
+	job    sync.Mutex
+	cached eventCache
 }
 
 func serveWeb(ctx context.Context, args []string, out io.Writer) error {
@@ -33,14 +36,16 @@ func serveWeb(ctx context.Context, args []string, out io.Writer) error {
 	data := flags.String("data", "data", "directory of LOBSTER pairs")
 	runs := flags.String("out", "runs", "directory for saved tests")
 	export := flags.String("export", "", "write a standalone HTML comparison of saved tests without starting a server")
+	events := flags.String("events", "", "with -export, include every event for one saved run ID (up to 10000 events)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	if flags.NArg() != 0 {
-		return fmt.Errorf("%w: fillcheck web [-port N] [-data dir] [-out dir] [-export report.html]", errUsage)
+	if flags.NArg() != 0 || (*events != "" && *export == "") {
+		return fmt.Errorf("%w: fillcheck web [-port N] [-data dir] [-out dir] [-export report.html [-events RUNID]]", errUsage)
 	}
+	s := &webServer{data: *data, runs: *runs}
 	if *export != "" {
-		return exportWeb(*runs, *export, out)
+		return s.exportWeb(ctx, *export, *events, out)
 	}
 	address := net.JoinHostPort("127.0.0.1", strconv.Itoa(*port))
 	var lc net.ListenConfig
@@ -49,7 +54,12 @@ func serveWeb(ctx context.Context, args []string, out io.Writer) error {
 		return fmt.Errorf("listen on %s: %w", address, err)
 	}
 	defer listener.Close()
-	s := &webServer{data: *data, runs: *runs, host: listener.Addr().String()}
+	audit, err := openWebLog(out)
+	if err != nil {
+		return err
+	}
+	defer audit.close()
+	s.host, s.audit = listener.Addr().String(), audit
 	fmt.Fprintf(out, "Fillcheck    http://%s/\nData         %s\nRuns         %s\nCtrl+C to stop\n", s.host, s.data, s.runs)
 	return s.serve(ctx, listener)
 }
@@ -73,7 +83,7 @@ func (s *webServer) handler() http.Handler {
 	assets := http.FileServerFS(dashboard)
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/", "/style.css", "/app.js":
+		case "/", "/style.css", "/app.js", "/chart.js", "/book.js", "/events.js":
 			r.URL.Path = "/web" + r.URL.Path
 			assets.ServeHTTP(w, r)
 		default:
@@ -83,8 +93,12 @@ func (s *webServer) handler() http.Handler {
 	mux.HandleFunc("GET /api/catalog", s.catalog)
 	mux.HandleFunc("POST /api/run", s.run)
 	mux.HandleFunc("POST /api/replay/{id}", s.replay)
+	mux.HandleFunc("POST /api/curve/{id}", s.playback(runstore.LoadCurve))
+	mux.HandleFunc("POST /api/book/{id}", s.playback(runstore.LoadBook))
+	mux.HandleFunc("POST /api/events/{id}", s.events)
+	logged := s.audit.handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		origin := r.Header.Get("Origin")
@@ -92,7 +106,7 @@ func (s *webServer) handler() http.Handler {
 			http.Error(w, "Только локальные запросы из Fillcheck", http.StatusForbidden)
 			return
 		}
-		mux.ServeHTTP(w, r)
+		logged.ServeHTTP(w, r)
 	})
 }
 
@@ -127,23 +141,33 @@ func (s *webServer) lock(w http.ResponseWriter) bool {
 	return false
 }
 
+func requestBody[T any](w http.ResponseWriter, r *http.Request) *T {
+	var req *T
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&req) != nil || req == nil || !errors.Is(dec.Decode(new(any)), io.EOF) {
+		http.Error(w, "Проверьте параметры запроса", http.StatusBadRequest)
+		return nil
+	}
+	return req
+}
+
 func (s *webServer) run(w http.ResponseWriter, r *http.Request) {
 	if !s.lock(w) {
 		return
 	}
 	defer s.job.Unlock()
-	var req webRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
-	dec.DisallowUnknownFields()
-	if dec.Decode(&req) != nil || !errors.Is(dec.Decode(new(any)), io.EOF) {
-		http.Error(w, "Проверьте параметры запуска", http.StatusBadRequest)
+	req := requestBody[webRequest](w, r)
+	if req == nil {
 		return
 	}
-	result, err := s.calculate(r.Context(), req)
+	s.cached = eventCache{}
+	result, err := s.calculate(r.Context(), *req)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
+	s.audit.result(result)
 	respond(w, result)
 }
 
@@ -157,6 +181,9 @@ func (s *webServer) replay(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if id == s.cached.id {
+		s.cached = eventCache{}
+	}
 	opts, err := options(s.runs)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -167,5 +194,6 @@ func (s *webServer) replay(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
+	s.audit.replay(id, replay)
 	respond(w, map[string]bool{"identical": replay.Identical})
 }
