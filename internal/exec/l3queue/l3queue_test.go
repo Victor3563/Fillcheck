@@ -219,3 +219,25 @@ func TestL3Queue_AggressiveRemainderRestsAndWaitsForOrdersBehind(t *testing.T) {
 		t.Errorf("passive remainder filled %d, want 50", got)
 	}
 }
+
+func TestL3Queue_TraceReadsOnlyLiveMatchingState(t *testing.T) {
+	// Arrange
+	m := l3queue.New()
+	b := exectest.Book()
+	exectest.MustActivate(t, m, exectest.LimitBuy(100, exectest.Ask, 600), b)
+	exectest.MustActivate(t, m, exectest.LimitBuy(200, exectest.Bid, 25), b)
+	if !m.IsTaking(100, b) || m.IsTaking(200, b) || m.IsTaking(300, b) {
+		t.Fatal("only 100 should take on this event")
+	}
+
+	// Act
+	fills := m.OnEvent(exectest.Msg{Type: market.Submission, Side: market.Buy, Price: exectest.Bid, ID: later, Qty: 10}.At(1), b)
+
+	// Assert
+	if exectest.TotalQty(fills) != 500 || m.IsTaking(100, b) {
+		t.Errorf("resting remainder should no longer take: %+v", fills)
+	}
+	if !m.IsBehind(200, later) || m.IsBehind(100, later) || m.IsBehind(300, later) || m.IsBehind(200, market.AnonymousOrderID) {
+		t.Error("wrong priority for later or anonymous order")
+	}
+}

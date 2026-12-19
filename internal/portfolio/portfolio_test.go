@@ -137,3 +137,54 @@ func TestPortfolio_Overflow_ReturnsError(t *testing.T) {
 		t.Errorf("Apply() error = %v, want ErrOverflow", err)
 	}
 }
+
+func TestPortfolio_DrawdownOverflow_ReturnsError(t *testing.T) {
+	// Arrange
+	p := portfolio.New(0)
+	replay(t, p, []step{
+		buy(1, 2_000_000_000), mark(market.MaxPrice),
+		sell(1, 2_000_000_000), mark(1),
+		sell(1, 8_000_000_000),
+	})
+
+	// Act
+	err := p.Mark(market.MaxPrice)
+
+	// Assert
+	if !errors.Is(err, market.ErrOverflow) {
+		t.Errorf("Mark() error = %v, want ErrOverflow", err)
+	}
+}
+
+func TestPortfolio_ValuationExcludesUnmarkedFills(t *testing.T) {
+	// Arrange
+	p := portfolio.New(1)
+	replay(t, p, []step{buy(1_000, 2), mark(1_100), mark(1_020), mark(1_080)})
+
+	// Act
+	err := p.Apply(market.Fill{Side: market.Sell, Price: 2_000, Qty: 1})
+
+	// Assert
+	if err != nil || p.Position() != 1 {
+		t.Fatalf("Apply() error = %v, position = %d, want one remaining share", err, p.Position())
+	}
+	want := portfolio.Valuation{PnL: 158, Peak: 198, MaxDrawdown: 160}
+	if got := p.Valuation(); got != want {
+		t.Errorf("Valuation() = %+v, want %+v", got, want)
+	}
+}
+
+func TestPortfolio_InvalidMarkKeepsPreviousValuation(t *testing.T) {
+	// Arrange
+	p := portfolio.New(0)
+	replay(t, p, []step{buy(1, 10_000_000_000), mark(2)})
+	previous := p.Valuation()
+
+	// Act
+	err := p.Mark(market.MaxPrice)
+
+	// Assert
+	if !errors.Is(err, market.ErrOverflow) || p.Valuation() != previous {
+		t.Errorf("Mark() error = %v, valuation = %+v, want overflow and %+v", err, p.Valuation(), previous)
+	}
+}

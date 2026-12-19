@@ -3,73 +3,233 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fillcheck · Сравнение моделей</title>
-  <link rel="icon" href="data:,">
+  <meta name="color-scheme" content="dark">
+  <title>Fillcheck · Анализ стратегий</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23bcf977'/%3E%3Cpath d='M7 23V10h17M7 17h12' fill='none' stroke='%23131919' stroke-width='4'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 5v5h5M3 10a9 9 0 1 1 2.4 8.3M12 7v5l3.5 2"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-replay" viewBox="0 0 24 24"><path d="M20 4v6h-6M4 20v-6h6M4 9a8.4 8.4 0 0 1 15-3l1 4M4 14l1.5 4A8.4 8.4 0 0 0 20 15"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-date" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+    <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M9 4v5H4m16 0h-5V4M4 15h5v5m6 0v-5h5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
+    <symbol id="i-trend" viewBox="0 0 24 24"><path d="m3 17 7-7 4 4 7-8m-6 0h6v6"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18m-18 5h18M10 4v16"/></symbol>
+    <symbol id="i-bars" viewBox="0 0 24 24"><path d="M3 4v16h18M7 16h6M7 12h13M7 8h9"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-depth" viewBox="0 0 24 24"><path d="M3 5h8M3 10h5m5 4h8m-5 5h5M3 14h5m-5 5h7m6-14h5m-8 5h8" stroke-width="2.6"/></symbol>
+    <symbol id="i-step" viewBox="0 0 24 24"><path d="m6 5 9 7-9 7zM18 5v14"/></symbol>
+    <symbol id="i-events" viewBox="0 0 24 24"><path d="M9 5h12M9 12h12M9 19h12M3 5h1m-1 7h1m-1 7h1"/></symbol>
+  </svg>
   <header>
     <div class="wrap top">
-      <div class="brand"><svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
-        <rect width="36" height="36" rx="10" fill="#114739"/>
-        <path d="M8 11H28M8 18H20M8 25H13" stroke="#dcffa6" stroke-width="3.3" stroke-linecap="round"/>
-        <path d="M19 24L22 27L29 19" fill="none" stroke="#dcffa6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>Fillcheck</div>
-      <span class="mode" id="mode">Локальный движок</span>
-      <button class="outline" type="button" id="history"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 1.4 7M12 7v5l3 2"/></svg>История</button>
+      <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><path fill="currentColor" d="M2 5h31l-5 7H2zm0 10h22l-5 7H2zm0 10h13l-5 7H2z"/></svg>Fillcheck</div>
+      <nav aria-label="Разделы">
+        <a href="#overview" aria-current="page"><svg><use href="#i-grid"/></svg>Обзор</a>
+        <button id="history"><svg><use href="#i-history"/></svg>История</button>
+      </nav>
+      <span class="mode" id="mode">Локальный режим</span>
+      <button id="launch" class="primary"><svg><use href="#i-plus"/></svg>Новый тест</button>
     </div>
   </header>
-  <main class="wrap">
-    <section class="intro">
-      <div><h1>Сравнение моделей</h1><p id="subtitle">Одна стратегия на одной истории торгов</p></div>
-      <div class="actions">
-        <button type="button" id="save" class="outline" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Скачать JSON</button>
-        <button type="button" id="launch" class="primary"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Новый тест</span></button>
-      </div>
-    </section>
+  <main class="wrap" id="overview">
     <div role="status" id="notice" hidden></div>
     <div id="results" hidden>
-      <section class="cards" id="cards" aria-label="Основные результаты"></section>
-      <section class="panel">
-        <div class="chartHead">
-          <div><h2 id="chartTitle">Прибыль и убыток</h2><p id="caption"></p></div>
-          <div class="switch" id="metrics" role="group" aria-label="Показатель графика">
-            <button type="button" data-metric="pnl" aria-pressed="true">PnL</button>
-            <button type="button" data-metric="trades" aria-pressed="false">Сделки</button>
-            <button type="button" data-metric="max_drawdown" aria-pressed="false">Просадка</button>
-          </div>
+      <section class="intro">
+        <div class="context"><h1 id="symbol">Fillcheck</h1><span id="algo"></span>
+          <div class="period"><span><svg><use href="#i-date"/></svg><span id="day"></span></span><span><svg><use href="#i-clock"/></svg><span id="window"></span></span></div>
         </div>
-        <div id="bars" role="group" aria-labelledby="chartTitle"></div>
-        <div class="chartFoot">
-          <div class="legend"><span>Другие модели</span><span>Эталон L3</span></div>
-          <label><input id="delta" type="checkbox"> Показать отклонение от L3</label>
+        <div class="actions">
+          <button id="conditions" class="outline"><svg><use href="#i-settings"/></svg>Параметры</button>
+          <button id="replay" class="outline"><svg><use href="#i-replay"/></svg>Проверить повтор</button>
+          <button id="save" class="outline"><svg><use href="#i-save"/></svg>JSON</button>
         </div>
       </section>
-      <section class="panel tableBox">
+      <section class="cards" id="cards" aria-label="Итоги за весь период"></section>
+      <section class="panel timeline" id="timeline" aria-label="График по времени">
         <div class="chartHead">
-          <div><h2>Результаты по моделям</h2><p>Нажмите на модель, чтобы посмотреть правила исполнения и подробности.</p></div>
-          <div class="switch" id="units" role="group" aria-label="Единицы отклонения">
-            <button type="button" data-unit="abs" aria-pressed="true">Δ Число</button>
-            <button type="button" data-unit="rel" aria-pressed="false">Δ %</button>
+          <div class="chartTitle"><h2 id="lineTitle">Динамика капитала</h2><span class="currency" id="chartUnit">USD</span>
+            <button class="icon subtle" id="chartHelp" aria-label="Как читать график" title="Как читать график"><svg><use href="#i-info"/></svg></button>
+          </div>
+          <div class="chartTools">
+            <div class="switch" id="modes" role="group" aria-label="Тип графика">
+              <button data-key="pnl" aria-pressed="true">Капитал</button><button data-key="drawdown" aria-pressed="false">Просадка</button>
+              <button data-key="book" id="bookMode" aria-pressed="false"><svg><use href="#i-depth"/></svg>Стакан L3</button>
+              <button data-key="events" id="eventMode" aria-pressed="false" disabled><svg><use href="#i-events"/></svg>По событиям</button>
+            </div>
+            <button class="icon outline" id="expand" title="Развернуть график" aria-label="Развернуть график"><svg><use href="#i-expand"/></svg></button>
           </div>
         </div>
-        <div class="tableScroll">
-          <table><thead><tr><th>Модель</th><th>PnL, $</th><th>Δ PnL</th><th>Сделки</th><th>Δ сделок</th><th>Макс. просадка, $</th><th>Δ просадки</th></tr></thead><tbody id="rows"></tbody></table>
+        <div id="chartMessage" role="status">Загружаем график…</div>
+        <div id="graph" hidden>
+          <section id="eventView" aria-label="Пошаговое воспроизведение" hidden>
+            <div id="eventStatus" role="status"></div>
+            <div id="eventBody" hidden>
+              <div class="filterBar">
+                <div id="eventFilters" role="group" aria-label="Отбирать события по влиянию на наши заявки">
+                  <button data-kind="" aria-pressed="true">Все события</button>
+                  <button data-kind="impact" aria-pressed="false">Влияние на нас</button>
+                  <button data-kind="advance" aria-pressed="false">Продвижения</button>
+                  <button data-kind="fill" aria-pressed="false">Исполнения</button>
+                  <button data-kind="cancel" aria-pressed="false">Отмены</button>
+                </div>
+                <form id="orderSearch" role="search">
+                  <label for="orderID">Наша заявка</label>
+                  <div><span>#</span><input id="orderID" inputmode="numeric" autocomplete="off" placeholder="Все" maxlength="12" aria-label="Номер нашей заявки"><button class="icon" title="Показать по ID" aria-label="Показать по ID"><svg><use href="#i-chevron"/></svg></button></div>
+                  <button id="unpin" class="icon" type="button" aria-label="Сбросить номер заявки" title="Все заявки" hidden><svg><use href="#i-close"/></svg></button>
+                </form>
+              </div>
+              <div class="eventNav">
+                <div class="stepCluster">
+                  <button id="eventPrev" class="outline icon" aria-label="Предыдущее событие" title="Предыдущее событие (←)"><svg><use href="#i-chevron"/></svg></button>
+                  <button id="eventPlay" class="play icon" aria-label="Воспроизвести события" title="Воспроизвести события"><svg><use href="#i-play"/></svg></button>
+                  <button id="eventNext" class="outline icon" aria-label="Следующее событие" title="Следующее событие (→)"><svg><use href="#i-chevron"/></svg></button>
+                </div>
+                <div class="indexNav">
+                  <input id="eventIndex" inputmode="numeric" maxlength="12" aria-label="Номер события в тесте" title="Введите номер и нажмите Enter">
+                  <span id="eventTotal"></span>
+                </div>
+                <input id="eventSeek" type="range" min="0" step="1" value="0" aria-label="Событие в тесте">
+                <output id="eventTime" for="eventSeek"></output>
+                <button id="eventSpeed" class="outline" aria-label="Скорость смены событий" title="Событий в секунду">2/с</button>
+              </div>
+              <div class="eventExplanation">
+                <article class="marketEvent">
+                  <div><span id="marketLabel"></span><span id="marketType"></span></div>
+                  <h3 id="marketAction"></h3>
+                  <p id="marketFacts"></p>
+                </article>
+                <article class="outcomeEvent">
+                  <div><span>Влияние на стратегию</span><button id="jumpCause" hidden></button></div>
+                  <div id="verdict" aria-live="polite"></div>
+                </article>
+              </div>
+              <div class="eventCompare">
+                <div class="switch" id="compareStep" role="group" aria-label="Стакан до или после события">
+                  <button data-state="before" aria-pressed="false">До</button>
+                  <button data-state="after" aria-pressed="true">После события</button>
+                </div>
+                <div class="eventStats">
+                  <span>PnL <b id="eventPnl"></b></span>
+                  <span>Позиция <b id="eventPos"></b></span>
+                  <span>Исполнений <b id="eventFills"></b></span>
+                </div>
+              </div>
+            </div>
+          </section>
+          <div class="chartGrid">
+            <div class="plotColumn">
+              <div id="plot" tabindex="0" role="group" aria-label="Динамика показателя. Стрелки переключают время. Выделите участок для увеличения.">
+                <canvas id="lines"></canvas><canvas id="cross"></canvas>
+                <span id="cursorTime" hidden></span>
+                <button id="resetZoom" class="outline" hidden>Весь период</button>
+              </div>
+            </div>
+            <aside class="legend">
+              <div class="legendHead"><h3>Модели</h3><button id="selectAll">Только L3</button></div>
+              <div id="series"></div>
+              <div id="interval"><svg><use href="#i-clock"/></svg><span id="selection"></span></div>
+            </aside>
+            <aside class="bookStats" aria-label="Результат L3 на графике">
+              <div><span>PnL по L3</span><strong id="bookPnl"></strong></div>
+              <div><span>Позиция, шт.</span><strong id="bookPosition"></strong></div>
+              <div><span>Исполнений</span><strong id="bookFills"></strong></div>
+            </aside>
+          </div>
+          <div class="playbar">
+            <button class="icon step" id="prevFrame" aria-label="Предыдущий срез" title="Предыдущий срез"><svg><use href="#i-step"/></svg></button>
+            <button class="play icon" id="play" aria-label="Воспроизвести" title="Воспроизвести"><svg><use href="#i-play"/></svg></button>
+            <button class="icon step" id="nextFrame" aria-label="Следующий срез" title="Следующий срез"><svg><use href="#i-step"/></svg></button>
+            <output id="clock" for="seek"></output>
+            <input id="seek" type="range" min="0" step="1" aria-label="Время графика">
+            <span id="until"></span>
+            <button id="speed" class="outline" title="Скорость воспроизведения" aria-label="Скорость воспроизведения">1×</button>
+          </div>
+          <section id="bookView" aria-label="Стакан и положение заявок">
+            <div id="bookMessage" role="status">Загружаем стакан…</div>
+            <div id="bookBody" hidden>
+              <div class="ladderPane">
+                <div class="bookHead">
+                  <h3>Глубина рынка</h3><span id="spread"></span>
+                  <div class="switch" id="depth" role="group" aria-label="Число уровней">
+                    <button data-count="5" aria-pressed="true">5</button><button data-count="10" aria-pressed="false">10</button>
+                  </div>
+                </div>
+                <div class="ladders">
+                  <div class="bidSide">
+                    <div class="levelHead"><span>Объём</span><b>Покупка, $</b></div>
+                    <div id="bids"></div>
+                  </div>
+                  <div class="askSide">
+                    <div class="levelHead"><b>Продажа, $</b><span>Объём</span></div>
+                    <div id="asks"></div>
+                  </div>
+                </div>
+                <div class="depthRatio"><span id="bidWeight"></span><div><i id="weightBar"></i></div><span id="askWeight"></span></div>
+                <div class="depthNote"><span id="depthNote"></span><span id="halted" hidden>Торги остановлены</span></div>
+              </div>
+              <div class="orderPane">
+                <div class="bookHead">
+                  <h3>Наши заявки</h3>
+                  <span id="stepOrderNote" hidden></span>
+                  <button class="outline" id="follow" title="Замедлить участок с изменением очереди у одной заявки"><svg><use href="#i-play"/></svg><span>Проследить заявку</span></button>
+                </div>
+                <div id="orderCards"></div>
+                <div id="noOrders" hidden></div>
+                <div class="lastTrade"><span>Последнее исполнение</span><b id="lastFill"></b></div>
+              </div>
+              <div class="bookMeta"><span id="bookStamp"></span><span id="bookHint">Нажмите на заявку, чтобы увидеть очередь по ID.</span></div>
+            </div>
+          </section>
+          <section id="eventHistory" aria-label="Соседние события" hidden>
+            <div class="tapeHeading"><h3>Лента событий</h3><span>Все сообщения рядом с выбранным событием</span></div>
+            <div id="tapeRows"></div>
+          </section>
+        </div>
+      </section>
+      <section class="panel comparisons">
+        <div class="chartHead">
+          <div class="chartTitle"><h2>Сравнение моделей</h2><div class="switch" id="views" role="group" aria-label="Тип сравнения">
+            <button class="icon" data-view="table" title="Таблица" aria-label="Таблица" aria-pressed="true"><svg><use href="#i-table"/></svg></button>
+            <button class="icon" data-view="bars" title="Диаграмма" aria-label="Диаграмма" aria-pressed="false"><svg><use href="#i-bars"/></svg></button>
+          </div></div>
+          <div class="switch" id="units" role="group" aria-label="Единицы отклонения">
+            <button data-unit="abs" aria-pressed="true">Δ Число</button><button data-unit="rel" aria-pressed="false">Δ %</button>
+          </div>
+          <div class="switch" id="metrics" role="group" aria-label="Показатель диаграммы" hidden>
+            <button data-metric="pnl" aria-pressed="true">PnL</button><button data-metric="trades" aria-pressed="false">Сделки</button><button data-metric="max_drawdown" aria-pressed="false">Просадка</button>
+          </div>
+        </div>
+        <div class="tableScroll" id="tableBox"><table>
+          <thead><tr><th>Модель исполнения</th><th>PnL, $</th><th>Δ PnL</th><th>Сделки</th><th>Δ сделок</th><th>Макс. просадка, $</th><th>Δ просадки</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table></div>
+        <div id="barView" hidden>
+          <div class="barTools"><h3 id="chartTitle"></h3><label><input id="delta" type="checkbox"> Показать отклонение от L3</label></div>
+          <div id="bars"></div>
         </div>
         <div class="footnote"><span id="corrections"></span><span>Δ = модель − L3</span></div>
       </section>
-      <section class="panel bottom">
-        <div><h2>Условия теста</h2><p id="settings"></p><p id="identity"></p></div>
-        <button id="replay" class="outline" type="button"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 1.4 7"/></svg>Проверить повтор</button>
-      </section>
+      <div class="settings"><span id="settings"></span><span id="identity"></span></div>
     </div>
-    <footer><span>Fillcheck · <span id="build"></span></span><span>Результат бэктеста зависит от допущений модели исполнения.</span></footer>
+    <footer><span>Fillcheck · <span id="build"></span></span><span>Результаты моделирования на исторических данных</span></footer>
   </main>
   <dialog id="modal" aria-labelledby="dialogTitle">
-    <div class="modalHead"><h2 id="dialogTitle"></h2><button class="close" type="button" id="close" aria-label="Закрыть">×</button></div>
+    <div class="modalHead"><h2 id="dialogTitle"></h2><button class="icon" id="close" aria-label="Закрыть"><svg><use href="#i-close"/></svg></button></div>
     <form id="form" hidden>
       <label class="wide">Источник<select name="source" required></select></label>
-      <p class="wide">Для своих данных положите пару CSV LOBSTER в папку data и снова откройте форму.</p>
+      <p class="wide hint">Для своих данных добавьте пару CSV LOBSTER в папку data и снова откройте форму.</p>
       <label class="wide">Стратегия<select name="strategy"><option value="maker">Maker · лимитные заявки</option><option value="taker">Taker · рыночные заявки</option></select></label>
       <label>Размер заявки<input type="number" name="size" value="100" step="1" min="1" max="1000000" required></label>
       <label>Лимит позиции<input type="number" name="limit" value="500" step="1" min="1" max="1000000" required></label>
@@ -77,13 +237,15 @@
       <label>Проскальзывание, тики<input name="slippage" type="number" min="0" max="1000" value="1" required></label>
       <label>Начало периода<input type="time" name="start" step="1" aria-label="Время начала"></label>
       <label>Конец периода<input type="time" name="end" step="1" aria-label="Время окончания"></label>
-      <p class="wide">Оставьте время пустым, чтобы проверить весь файл.</p>
-      <p id="formError" class="wide" role="alert"></p>
+      <p class="wide hint">Оставьте время пустым, чтобы проверить весь файл.</p>
+      <p id="formError" class="wide error" role="alert"></p>
       <button class="primary wide" type="submit">Запустить на пяти моделях</button>
     </form>
-    <div id="list"></div>
-    <div id="detail"></div>
+    <div id="list"></div><div id="detail"></div>
   </dialog>
+  <script src="book.js"></script>
+  <script src="events.js"></script>
+  <script src="chart.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

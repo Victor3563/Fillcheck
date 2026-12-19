@@ -16,6 +16,13 @@ type Metrics struct {
 	Fees        market.Money `json:"fees"`
 }
 
+// Valuation records the last completed revaluation and the running extremes including it.
+type Valuation struct {
+	PnL         market.Money
+	Peak        market.Money
+	MaxDrawdown market.Money
+}
+
 // Portfolio starts flat with zero capital. It is not safe for concurrent use.
 type Portfolio struct {
 	feePerShare market.Money
@@ -23,8 +30,7 @@ type Portfolio struct {
 	position    market.Qty
 	mark        market.Price
 	hasMark     bool
-	peak        market.Money
-	maxDD       market.Money
+	valuation   Valuation
 	trades      int
 	volume      market.Qty
 	fees        market.Money
@@ -77,9 +83,18 @@ func (p *Portfolio) Revalue() error {
 	if err != nil {
 		return err
 	}
-	p.peak = max(p.peak, equity)
-	p.maxDD = max(p.maxDD, p.peak-equity)
+	peak := max(p.valuation.Peak, equity)
+	drawdown := peak - equity
+	if drawdown < 0 {
+		return fmt.Errorf("drawdown: %w", market.ErrOverflow)
+	}
+	p.valuation = Valuation{PnL: equity, Peak: peak, MaxDrawdown: max(p.valuation.MaxDrawdown, drawdown)}
 	return nil
+}
+
+// Valuation returns the state after the last Mark or Revalue, excluding unmarked fills.
+func (p *Portfolio) Valuation() Valuation {
+	return p.valuation
 }
 
 func (p *Portfolio) equity() (market.Money, error) {
@@ -106,7 +121,7 @@ func (p *Portfolio) Metrics() (Metrics, error) {
 	return Metrics{
 		PnL:         equity,
 		Trades:      p.trades,
-		MaxDrawdown: p.maxDD,
+		MaxDrawdown: p.valuation.MaxDrawdown,
 		Position:    p.position,
 		Volume:      p.volume,
 		Fees:        p.fees,

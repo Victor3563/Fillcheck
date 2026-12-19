@@ -34,6 +34,28 @@ func (m *Model) OpenOrders() []market.Order {
 	return m.orders.Open()
 }
 
+// IsTaking checks the aggressive branch before a matching event. Limits activated
+// during a trading halt stay fresh until matching resumes.
+func (m *Model) IsTaking(id market.OrderID, view book.View) bool {
+	for _, r := range m.orders.Active() {
+		if r.Order.ID == id {
+			return r.Fresh && exec.IsAggressive(r.Order, view)
+		}
+	}
+	return false
+}
+
+// IsBehind reports whether an exchange order on the same level arrived after
+// our active order. Anonymous volume always precedes our order.
+func (m *Model) IsBehind(ours, exchange market.OrderID) bool {
+	for _, r := range m.orders.Active() {
+		if r.Order.ID == ours {
+			return r.State[exchange]
+		}
+	}
+	return false
+}
+
 func (m *Model) OnEvent(ev market.Event, view book.View) []market.Fill {
 	if m.orders.Pause(ev, view) {
 		for _, r := range m.orders.Active() {

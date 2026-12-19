@@ -42,6 +42,9 @@ func (in Input) Validate() error {
 	if len(in.Snapshots) != 0 && in.Levels <= 0 {
 		return fmt.Errorf("%w: snapshots without a level count", ErrInput)
 	}
+	if in.Window.Start < 0 {
+		return fmt.Errorf("%w: negative window start %d", ErrInput, in.Window.Start)
+	}
 	if in.Window.Start > in.Window.End {
 		return fmt.Errorf("%w: window starts at %s after it ends at %s", ErrInput, in.Window.Start, in.Window.End)
 	}

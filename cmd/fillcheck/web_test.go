@@ -66,7 +66,7 @@ func webJSON[T any](t *testing.T, w *httptest.ResponseRecorder) T {
 func TestWeb_EmbeddedAssets(t *testing.T) {
 	// Arrange
 	h := testWebServer(t).handler()
-	for _, file := range []string{"index.html", "style.css", "app.js"} {
+	for _, file := range []string{"index.html", "style.css", "app.js", "chart.js", "book.js", "events.js"} {
 		path := "/" + file
 		if file == "index.html" {
 			path = "/"
@@ -84,7 +84,7 @@ func TestWeb_EmbeddedAssets(t *testing.T) {
 			t.Errorf("%s: expected embedded %s, got %d, %d bytes", path, file, w.Code, w.Body.Len())
 		}
 		mime := w.Header().Get("Content-Type")
-		if file == "app.js" && !strings.Contains(mime, "javascript") {
+		if strings.HasSuffix(file, ".js") && !strings.Contains(mime, "javascript") {
 			t.Errorf("script served as %q with nosniff enabled", mime)
 		}
 		if file == "style.css" && !strings.HasPrefix(mime, "text/css") {
@@ -134,6 +134,10 @@ func TestWeb_LocalRunCatalogAndReplay(t *testing.T) {
 	}
 	if len(catalog.Runs) != 1 || catalog.Runs[0].ID != run.ID || !bytes.Equal(catalog.Runs[0].Report, run.Report) {
 		t.Fatal("catalog does not contain exactly the saved report")
+	}
+	if catalog.Runs[0].Book != nil || catalog.Runs[0].Curve != nil || run.Book != nil || run.Curve != nil ||
+		run.Events != nil || catalog.Runs[0].Events != nil {
+		t.Fatal("playback data should only be fetched on demand")
 	}
 	if run.Instrument != "CONTROL" || run.Levels != 1 || run.Date != "2012-06-21" || run.Window.End != "09:30:00.5" {
 		t.Fatalf("wrong source or period: %+v", run)
@@ -203,6 +207,11 @@ func TestWeb_InvalidRequests(t *testing.T) {
 		{"embedded source", http.MethodGet, "/web/index.html", "", http.StatusNotFound},
 		{"invalid run path", http.MethodPost, "/api/replay/%2e%2e%2fother", "", http.StatusNotFound},
 		{"missing run", http.MethodPost, "/api/replay/abcdef012345", "", http.StatusNotFound},
+		{"invalid book path", http.MethodPost, "/api/book/%2e%2e%2fother", "", http.StatusNotFound},
+		{"missing book", http.MethodPost, "/api/book/abcdef012345", "", http.StatusNotFound},
+		{"missing trace", http.MethodPost, "/api/events/abcdef012345", "{}", http.StatusNotFound},
+		{"invalid trace id", http.MethodPost, "/api/events/%2e%2e%2fother", "{}", http.StatusNotFound},
+		{"invalid curve id", http.MethodPost, "/api/curve/invalid", "", http.StatusNotFound},
 		{"malformed JSON", http.MethodPost, "/api/run", "{", http.StatusBadRequest},
 		{"extra field", http.MethodPost, "/api/run", `{"path":"data.csv"}`, http.StatusBadRequest},
 		{"two values", http.MethodPost, "/api/run", controlRun + " {}", http.StatusBadRequest},
